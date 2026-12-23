@@ -1,2 +1,105 @@
-# Task-Slider
-Create a task to be done, and it will keep slide in your screen until you check it.
+# Task Slider
+
+> 写下一件要做的小事，它会变成一颗果冻球，在你桌面上一刻不停地滑动，直到你完成或取消它。
+
+Task Slider 是一个 Windows 桌面待办工具。它不占用你的工作窗口，而是把任务变成几颗会互相碰撞、缓慢漂浮的果冻球贴在桌面上——你没法假装看不见它们。
+
+所有界面元素（果冻球、按钮、弹窗、图标）都由 `QPainter` 现场绘制，项目里没有任何图片素材。
+
+## 功能
+
+- **桌面果冻球**：任务以彩色小球的形式在桌面滑动、互相碰撞，配色柔和、带光晕与高光。
+- **点一下就能处理**：点击小球弹出卡片，三个选择——`完成啦`、`再等等`、`取消任务`。
+- **完成记录不丢**：完成的任务不会删除，收进主界面的「已完成」，默认折叠，不会越积越占地方。
+- **闹钟计划**：支持每天、工作日、周末、每周、每月、一次性。自动生成的任务名会带上日期，例如 `英语单词-1207`，同名任务不会混淆。
+- **主界面是正常窗口**：系统原生标题栏，可最小化 / 最大化 / 拖拽缩放；左侧添加任务与闹钟计划，右侧是进行中的任务。
+- **托盘常驻**：关闭窗口只是隐藏，程序留在托盘。右键图标有「打开 Task Slider」「收纳滑块」「释放滑块」「退出 Task Slider」四项。
+- **状态感知的托盘菜单**：没有任务时「收纳」「释放」都不可点；小球在桌面时只能「收纳」；已收纳时只能「释放」。
+- **收纳 / 释放动画**：白色圆角方形滑入 → 小球飞向方形的同时收成纯色圆点 → 方形滑走；释放是完整逆过程，每段 0.5 秒。
+- **颜色不重复**：每条任务分配一个独有的颜色，8 色糖果色板用尽后按黄金角自动生成新颜色。
+- **数据安全**：任务保存在本地 JSON，每次改动前自动备份，保留最近 30 份；打包前还会额外备份一次。
+
+## 环境要求
+
+- Windows 10 / 11
+- Python 3.12
+- PySide6 6.12.1（见 `requirements.txt`）
+
+## 快速开始
+
+```bat
+git clone https://github.com/Amaryllis-De-Sable/Task-Slider.git
+cd Task-Slider
+uv venv --python 3.12 .venv
+uv pip install -r requirements.txt
+```
+
+运行：
+
+- 双击 `启动 Task Slider.bat`，或
+- 命令行执行 `.venv\Scripts\pythonw.exe app.py`
+
+没有装 `uv` 的话，用 `python -m venv .venv` + `.venv\Scripts\pip install -r requirements.txt` 效果一样。
+
+## 打包成 exe
+
+双击 `打包exe.bat`，产物在 `dist\Task Slider\Task Slider.exe`（PyInstaller onedir，整个 `Task Slider` 文件夹一起拷走才能运行）。
+
+脚本会依次：生成图标 → 备份现有数据到 `backup\` → 调用 PyInstaller 打包。
+
+## 使用说明
+
+**添加任务**：输入任务名称，再点时间行选择提醒时间，两个都有内容后「＋ 放上桌面」才会亮起。
+
+**处理任务**：点桌面上的小球，选择「完成啦」记录完成、「取消任务」彻底删除，或者「再等等」让它继续滑。
+
+**闹钟计划**：在时间行里选择重复规则（每天 / 工作日 / 周末 / 每周 / 每月 / 一次性）。到点后自动生成一条带日期的任务，计划本身留在主界面左侧，随时可删。
+
+**收纳**：临时想清空桌面截图时，右键托盘图标选「收纳滑块」，小球会收进左上角的小方块；要用时选「释放滑块」。
+
+## 数据与备份
+
+任务数据默认保存在项目目录下的 `data\tasks.json`（放在 `dist` 之外，重新打包不会丢）。
+
+查找顺序：
+
+1. 环境变量 `TODO_BUBBLES_DATA` 指定的目录
+2. `项目目录\data`
+3. `%APPDATA%\TodoBubbles`
+4. `%LOCALAPPDATA%\TodoBubbles`
+5. 用户主目录、临时目录
+
+备份位置：
+
+- `data\backups\`：每次增删改任务、修改计划、启动时各备份一次，保留最近 30 份
+- `backup\prebuild-*.json`：每次打包前备份
+
+## 项目结构
+
+```
+app.py                    程序入口：单实例、托盘、主窗口与浮层装配
+todo_bubbles/
+  overlay.py              桌面浮层：果冻球、完成弹窗、收纳/释放动画
+  panel.py                主界面：添加任务、闹钟计划、进行中、已完成折叠
+  models.py               任务与计划的数据模型、持久化、备份、颜色分配
+  physics.py              小球的漂浮与碰撞
+  theme.py                配色、字体、果冻球绘制
+  widgets.py              果冻按钮等自绘控件
+  schedule_dialog.py      时间与重复规则选择弹窗
+  scheduler.py            定时检查闹钟计划
+  icon.py                 程序与托盘图标
+make_icon.py              生成 icons/app.ico
+backup_data.py            打包前备份数据
+打包exe.bat               一键打包
+启动 Task Slider.bat       开发环境启动
+```
+
+## 实现说明
+
+- **无素材依赖**：图形全部用 `QPainter` 绘制，换机器或打包后不会出现素材丢失。
+- **点击穿透**：桌面浮层是一个覆盖全屏的透明窗口，通过 `setMask` 只保留小球所在区域，其余位置的鼠标事件直接穿透到下层应用。
+- **颜色分配**：`theme.distinct_color()` 先用固定糖果色板，用尽后按黄金角在色相环取点生成新色，并保证与已用颜色有足够色相间距。
+
+## License
+
+[MIT](LICENSE)
