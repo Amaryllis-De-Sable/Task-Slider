@@ -32,9 +32,11 @@ class CandyButton(QPushButton):
         height: int = 42,
         radius: int = 14,
         font_px: int = 13,
+        tone: QColor | None = None,
     ) -> None:
         super().__init__(text, parent)
         self.kind = kind
+        self.tone = QColor(tone) if tone is not None else None
         self.radius = radius
         self._hover = 0.0
         self.setFixedHeight(height)
@@ -114,6 +116,24 @@ class CandyButton(QPushButton):
             )
             painter.setFont(self.font())
             painter.setPen(text_color)
+            painter.drawText(face, Qt.AlignCenter, self.text())
+            return
+
+        if self.kind == "sticker":
+            accent = self.tone if self.tone is not None else theme.INK_SOFT
+            base = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 5.0)
+            offset = -1.0 * hover + 3.0 * (1.0 if pressed else 0.0)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(59, 34, 48, 30))
+            painter.drawRoundedRect(base.translated(0, 3), radius, radius)
+            face = base.translated(0, offset)
+            painter.setBrush(
+                theme.lerp_color(theme.CARD, accent, 0.14 + 0.10 * hover)
+            )
+            painter.setPen(QPen(theme.lerp_color(accent, theme.INK, 0.34), 2.0))
+            painter.drawRoundedRect(face, radius, radius)
+            painter.setFont(self.font())
+            painter.setPen(theme.lerp_color(accent, theme.INK, 0.55))
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 

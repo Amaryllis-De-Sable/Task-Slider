@@ -28,7 +28,7 @@ from PySide6.QtGui import (
     QPen,
     QRegion,
 )
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from . import theme
 from .models import Task, TaskStore
@@ -106,6 +106,7 @@ class CompletePopover(QWidget):
 
     completed = Signal(str)
     cancelled = Signal(str)
+    editRequested = Signal(str)
 
     def __init__(self, task: Task) -> None:
         super().__init__(
@@ -118,7 +119,7 @@ class CompletePopover(QWidget):
         self.task = task
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
-        self.setFixedWidth(364)
+        self.setFixedWidth(396)
         self.setWindowOpacity(0.0)
 
         color = QColor(task.color)
@@ -147,17 +148,18 @@ class CompletePopover(QWidget):
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        done = CandyButton("完成啦", "mint", height=44, radius=15)
-        later = CandyButton("再等等", "ghost", height=44, radius=15)
-        cancel = CandyButton("取消任务", "ghost-danger", height=44, radius=15, font_px=12)
-        actions.addWidget(done, 3)
-        actions.addWidget(later, 2)
-        actions.addWidget(cancel, 2)
+        done = CandyButton("完成", "sticker", height=44, radius=14, font_px=12, tone=theme.MINT)
+        edit = CandyButton("编辑", "sticker", height=44, radius=14, font_px=12, tone=theme.BLUEBERRY)
+        cancel = CandyButton("取消", "sticker", height=44, radius=14, font_px=12, tone=theme.PINK)
+        later = CandyButton("无操作", "sticker", height=44, radius=14, font_px=12, tone=theme.INK_SOFT)
+        for button in (done, edit, cancel, later):
+            actions.addWidget(button, 1)
         layout.addLayout(actions)
 
         done.clicked.connect(self._complete)
-        later.clicked.connect(self.close)
+        edit.clicked.connect(self._edit)
         cancel.clicked.connect(self._cancel)
+        later.clicked.connect(self.close)
 
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade.setDuration(160)
@@ -178,6 +180,10 @@ class CompletePopover(QWidget):
         self.cancelled.emit(self.task.id)
         self.close()
 
+    def _edit(self) -> None:
+        self.editRequested.emit(self.task.id)
+        self.close()
+
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key_Escape:
             self.close()
@@ -185,23 +191,128 @@ class CompletePopover(QWidget):
         super().keyPressEvent(event)
 
     def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        card = QRectF(16, 12, self.width() - 32, self.height() - 30)
-        theme.paint_soft_shadow(painter, card, 22, spread=14, alpha=85)
-        painter.setBrush(theme.CARD)
-        painter.setPen(QPen(theme.INK, 2))
-        painter.drawRoundedRect(card, 22, 22)
+        _paint_popover_card(self)
 
-        # 右上角三颗糖果小圆点
-        painter.setPen(Qt.NoPen)
-        for index, color in enumerate((theme.PINK, theme.TANGERINE, theme.MINT)):
-            painter.setBrush(theme.with_alpha(color, 190))
-            painter.drawEllipse(
-                QPointF(card.right() - 20 - index * 12, card.top() + 16),
-                3.2,
-                3.2,
-            )
+
+def _paint_popover_card(widget: QWidget) -> None:
+    """浮层卡片统一的底：柔和投影 + 奶油卡面 + 右上三颗糖果点。"""
+    painter = QPainter(widget)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    card = QRectF(16, 12, widget.width() - 32, widget.height() - 30)
+    theme.paint_soft_shadow(painter, card, 22, spread=14, alpha=85)
+    painter.setBrush(theme.CARD)
+    painter.setPen(QPen(theme.INK, 2))
+    painter.drawRoundedRect(card, 22, 22)
+
+    painter.setPen(Qt.NoPen)
+    for index, color in enumerate((theme.PINK, theme.TANGERINE, theme.MINT)):
+        painter.setBrush(theme.with_alpha(color, 190))
+        painter.drawEllipse(
+            QPointF(card.right() - 20 - index * 12, card.top() + 16),
+            3.2,
+            3.2,
+        )
+
+
+class EditPopover(QWidget):
+    """编辑任务名称的小窗，弹在滑块旁边。"""
+
+    saved = Signal(str, str)
+
+    def __init__(self, task: Task) -> None:
+        super().__init__(
+            None,
+            Qt.Popup
+            | Qt.FramelessWindowHint
+            | Qt.WindowStaysOnTopHint
+            | Qt.NoDropShadowWindowHint,
+        )
+        self.task = task
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        self.setFixedWidth(320)
+        self.setWindowOpacity(0.0)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 26, 32, 34)
+        layout.setSpacing(10)
+
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        header.addWidget(JellyBadge(QColor(task.color), 34))
+        title = QLabel("编辑任务")
+        title.setFont(theme.body_font(15, True))
+        title.setStyleSheet(f"color: {theme.INK.name()}; background: transparent;")
+        header.addWidget(title)
+        header.addStretch(1)
+        layout.addLayout(header)
+
+        self.edit = QLineEdit(task.text)
+        self.edit.setFixedHeight(40)
+        self.edit.setFont(theme.body_font(13))
+        self.edit.setMaxLength(60)
+        self.edit.setStyleSheet(
+            f"""
+            QLineEdit {{
+                background: {theme.CARD_INNER.name()};
+                border: 1.6px solid {theme.CARD_EDGE.name()};
+                border-radius: 11px;
+                padding: 0 10px;
+                color: {theme.INK.name()};
+                selection-background-color: {theme.PINK_SOFT.name()};
+                selection-color: {theme.INK.name()};
+            }}
+            QLineEdit:focus {{ border: 1.8px solid {theme.PINK.name()}; }}
+            """
+        )
+        layout.addWidget(self.edit)
+
+        hint = QLabel("改个名字，回车保存；Esc 放弃")
+        hint.setFont(theme.body_font(10))
+        hint.setStyleSheet(f"color: {theme.INK_SOFT.name()}; background: transparent;")
+        layout.addWidget(hint)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        save = CandyButton("保存", "sticker", height=40, radius=13, font_px=12, tone=theme.MINT)
+        cancel = CandyButton("取消", "sticker", height=40, radius=13, font_px=12, tone=theme.INK_SOFT)
+        actions.addWidget(save, 1)
+        actions.addWidget(cancel, 1)
+        layout.addLayout(actions)
+
+        save.clicked.connect(self._save)
+        cancel.clicked.connect(self.close)
+        self.edit.returnPressed.connect(self._save)
+
+        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade.setDuration(150)
+        self._fade.setEasingCurve(QEasingCurve.OutCubic)
+        self._fade.setStartValue(0.0)
+        self._fade.setEndValue(1.0)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._fade.stop()
+        self._fade.start()
+        self.edit.setFocus()
+        self.edit.selectAll()
+
+    def _save(self) -> None:
+        text = self.edit.text().strip()
+        if not text:
+            self.edit.setFocus()
+            return
+        self.saved.emit(self.task.id, text)
+        self.close()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key_Escape:
+            self.close()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        _paint_popover_card(self)
 
 
 class Overlay(QWidget):
@@ -229,7 +340,7 @@ class Overlay(QWidget):
         self._particles: list[Particle] = []
         self._rings: list[Ring] = []
         self._press_id: str | None = None
-        self._popover: CompletePopover | None = None
+        self._popover: QWidget | None = None
         self._last_region = QRegion()
         self._save_acc = 0.0
         self._mask_acc = 0.0
@@ -848,7 +959,32 @@ class Overlay(QWidget):
         popover = CompletePopover(body.task)
         popover.completed.connect(self.store.complete)
         popover.cancelled.connect(self.store.delete)
+        popover.editRequested.connect(self._open_editor)
         popover.destroyed.connect(lambda *_, target=popover: self._clear_popover(target))
+        self._show_popover(popover, body)
+
+    def _open_editor(self, task_id: str) -> None:
+        """在滑块旁边弹出编辑小窗。"""
+        if self._state != self.STATE_VISIBLE:
+            return
+        body = self._bodies.get(task_id)
+        if body is None:
+            return
+        if self._popover is not None:
+            self._popover.close()
+        editor = EditPopover(body.task)
+        editor.saved.connect(self._apply_edit)
+        editor.destroyed.connect(lambda *_, target=editor: self._clear_popover(target))
+        self._show_popover(editor, body)
+
+    def _apply_edit(self, task_id: str, text: str) -> None:
+        self.store.rename(task_id, text)
+        body = self._bodies.get(task_id)
+        if body is not None:
+            body.task.text = text
+        self.update()
+
+    def _show_popover(self, popover: QWidget, body: BubbleBody) -> None:
         popover.adjustSize()
 
         global_center = self.mapToGlobal(body.visual_center().toPoint())
@@ -867,7 +1003,7 @@ class Overlay(QWidget):
         popover.show()
         popover.raise_()
 
-    def _clear_popover(self, popover: CompletePopover) -> None:
+    def _clear_popover(self, popover: QWidget) -> None:
         if self._popover is popover:
             self._popover = None
 

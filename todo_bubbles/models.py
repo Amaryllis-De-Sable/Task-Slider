@@ -459,6 +459,16 @@ class TaskStore(QObject):
         self.changed.emit()
         return task
 
+    def rename(self, task_id: str, text: str) -> None:
+        task = self.get(task_id)
+        text = _normalized_text(text)
+        if task is None or not text or task.text == text:
+            return
+        self._backup("edit")
+        task.text = text
+        self.save()
+        self.changed.emit()
+
     def complete(self, task_id: str) -> None:
         task = self.get(task_id)
         if task is None or task.completed_at > 0:
