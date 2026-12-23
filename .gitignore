@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Task Slider 本地运行数据与临时文件
+.tmp/
+data/
+backup/
+debug.log
