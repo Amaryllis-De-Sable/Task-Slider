@@ -4,37 +4,10 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import (
-    QColor,
-    QFont,
-    QFontDatabase,
-    QFontMetrics,
-    QPainter,
-    QPainterPath,
-    QPen,
-)
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from . import theme
-
-
-_PENCIL_FAMILY: str | None = None
-
-
-def pencil_family() -> str:
-    """系统图标字体（Windows 自带的编辑铅笔字形），只查一次。"""
-    global _PENCIL_FAMILY
-    if _PENCIL_FAMILY is None:
-        families = set(QFontDatabase.families())
-        _PENCIL_FAMILY = next(
-            (
-                name
-                for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets")
-                if name in families
-            ),
-            "",
-        )
-    return _PENCIL_FAMILY
 
 
 def relative_time(timestamp: float) -> str:
@@ -122,32 +95,24 @@ class ActionButton(QPushButton):
         self.update()
 
     def _paint_pencil(self, painter: QPainter, color: QColor) -> None:
-        """优先用系统图标字体里的铅笔，缺失时退回手绘。"""
-        family = pencil_family()
-        if family:
-            font = QFont(family)
-            font.setPixelSize(max(12, int(self.height() * 0.60)))
-            painter.save()
-            painter.setFont(font)
-            painter.setPen(color)
-            painter.drawText(self.rect(), Qt.AlignCenter, "")
-            painter.restore()
-            return
-
+        """三笔画出铅笔：笔杆两边 + 笔尖；外框由按钮本身提供。"""
         painter.save()
         painter.translate(self.width() / 2, self.height() / 2 - 0.5)
-        painter.rotate(45)
-        body = QPainterPath()
-        body.moveTo(-2.4, -7.9)
-        body.lineTo(2.4, -7.9)
-        body.lineTo(2.4, 1.5)
-        body.lineTo(0.0, 5.4)
-        body.lineTo(-2.4, 1.5)
-        body.closeSubpath()
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(color)
-        painter.drawPath(body)
+        painter.rotate(-45)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(color, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
 
+        # 笔杆：尾端横线 + 两条平行边
+        painter.drawLine(QPointF(-2.4, -8.4), QPointF(2.4, -8.4))
+        painter.drawLine(QPointF(-2.4, -8.4), QPointF(-2.4, 1.6))
+        painter.drawLine(QPointF(2.4, -8.4), QPointF(2.4, 3.0))
+
+        # 笔尖
+        tip = QPainterPath()
+        tip.moveTo(-2.4, 1.6)
+        tip.lineTo(0.0, 5.8)
+        tip.lineTo(2.4, 3.0)
+        painter.drawPath(tip)
         painter.restore()
 
     def paintEvent(self, event) -> None:
