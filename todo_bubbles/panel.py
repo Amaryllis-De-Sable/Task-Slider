@@ -211,7 +211,7 @@ class TaskRow(QWidget):
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_hover_anim)
 
-        self._edit = ActionButton("", "pencil", height=26)
+        self._edit = ActionButton("", "edit", height=26)
         self._edit.setFixedWidth(26)
         self._edit.setToolTip("编辑名称和时间")
         if on_edit is not None:
@@ -349,7 +349,7 @@ class RuleRow(QWidget):
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_hover_anim)
 
-        self._edit = ActionButton("", "pencil", height=24)
+        self._edit = ActionButton("", "edit", height=24)
         self._edit.setFixedWidth(24)
         self._edit.setToolTip("编辑名称和时间")
         if on_edit is not None:

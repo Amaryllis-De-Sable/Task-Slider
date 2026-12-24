@@ -94,25 +94,29 @@ class ActionButton(QPushButton):
         super().mouseReleaseEvent(event)
         self.update()
 
-    def _paint_pencil(self, painter: QPainter, color: QColor) -> None:
-        """三笔画出铅笔：笔杆两边 + 笔尖；外框由按钮本身提供。"""
+    def _paint_edit(self, painter: QPainter, color: QColor) -> None:
+        """方框 + 一根斜线：方框右上留缺口，斜线从缺口穿出去。"""
+        size = min(self.width(), self.height())
+        cx, cy = self.width() / 2, self.height() / 2
+        half = size * 0.235
+        gap = half * 0.62
+
         painter.save()
-        painter.translate(self.width() / 2, self.height() / 2 - 0.5)
-        painter.rotate(-45)
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(color, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setPen(QPen(color, 1.45, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
 
-        # 笔杆：尾端横线 + 两条平行边
-        painter.drawLine(QPointF(-2.4, -8.4), QPointF(2.4, -8.4))
-        painter.drawLine(QPointF(-2.4, -8.4), QPointF(-2.4, 1.6))
-        painter.drawLine(QPointF(2.4, -8.4), QPointF(2.4, 3.0))
+        frame = QPainterPath()
+        frame.moveTo(cx + half - gap, cy - half)
+        frame.lineTo(cx - half, cy - half)
+        frame.lineTo(cx - half, cy + half)
+        frame.lineTo(cx + half, cy + half)
+        frame.lineTo(cx + half, cy - half + gap)
+        painter.drawPath(frame)
 
-        # 笔尖
-        tip = QPainterPath()
-        tip.moveTo(-2.4, 1.6)
-        tip.lineTo(0.0, 5.8)
-        tip.lineTo(2.4, 3.0)
-        painter.drawPath(tip)
+        painter.drawLine(
+            QPointF(cx - size * 0.10, cy + size * 0.14),
+            QPointF(cx + size * 0.30, cy - size * 0.30),
+        )
         painter.restore()
 
     def paintEvent(self, event) -> None:
@@ -140,7 +144,7 @@ class ActionButton(QPushButton):
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
-        if self.kind in ("round", "round-ok", "danger", "pencil"):
+        if self.kind in ("round", "round-ok", "danger", "edit"):
             face = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
             if self.kind == "danger":
                 painter.fillRect(face, theme.DANGER_SOFT)
@@ -157,8 +161,8 @@ class ActionButton(QPushButton):
                 )
                 text_color = theme.lerp_color(theme.INK_SOFT, theme.INK, hover)
             painter.drawRect(face)
-            if self.kind == "pencil":
-                self._paint_pencil(painter, text_color)
+            if self.kind == "edit":
+                self._paint_edit(painter, text_color)
                 return
             painter.setFont(self.font())
             painter.setPen(text_color)
