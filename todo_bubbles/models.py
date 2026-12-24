@@ -539,6 +539,45 @@ class TaskStore(QObject):
         self.rulesChanged.emit()
         return rule
 
+    def update_rule(
+        self,
+        rule_id: str,
+        text: str,
+        repeat: str,
+        hour: int = 9,
+        minute: int = 0,
+        weekdays: list[int] | None = None,
+        monthdays: list[int] | None = None,
+        at: float = 0.0,
+    ) -> None:
+        rule = next((item for item in self._rules if item.id == rule_id), None)
+        text = _normalized_text(text)
+        if rule is None or not text or repeat not in REPEAT_KINDS:
+            return
+        self._backup("rule-edit")
+        rule.text = text
+        rule.repeat = repeat
+        rule.hour = max(0, min(23, int(hour)))
+        rule.minute = max(0, min(59, int(minute)))
+        rule.weekdays = sorted(
+            {int(day) for day in weekdays or [] if 0 <= int(day) <= 6}
+        )
+        rule.monthdays = sorted(
+            {int(day) for day in monthdays or [] if 1 <= int(day) <= 31}
+        )
+        rule.at = float(at or 0.0)
+        # 和新建时一致：今天的时间已经过了，就不补生成今天这一颗
+        rule.last_generated = ""
+        now = datetime.now()
+        if (
+            rule.repeat != "once_at"
+            and rule.matches(now.date())
+            and (now.hour, now.minute) >= (rule.hour, rule.minute)
+        ):
+            rule.last_generated = now.strftime("%Y-%m-%d")
+        self.save()
+        self.rulesChanged.emit()
+
     def delete_rule(self, rule_id: str) -> None:
         remaining = [rule for rule in self._rules if rule.id != rule_id]
         if len(remaining) == len(self._rules):

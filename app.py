@@ -82,13 +82,13 @@ class AppController:
             QMenu {{
                 background: {theme.PAPER.name()};
                 border: 1px solid {theme.LINE.name()};
-                border-radius: 8px;
+                border-radius: 0px;
                 padding: 5px;
                 color: {theme.INK.name()};
             }}
             QMenu::item {{
                 padding: 7px 26px 7px 14px;
-                border-radius: 5px;
+                border-radius: 0px;
                 font-family: "Microsoft YaHei UI";
                 font-size: 12px;
             }}

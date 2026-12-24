@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from . import theme
 from .widgets import ActionButton
+from .winutil import square_corners
 
 WEEKDAY_SHORT = ["一", "二", "三", "四", "五", "六", "日"]
 
@@ -42,7 +43,7 @@ TIME_STYLE = f"""
 QTimeEdit, QDateTimeEdit {{
     background: {theme.PAPER.name()};
     border: 1px solid {theme.LINE.name()};
-    border-radius: 6px;
+    border-radius: 0px;
     padding: 6px 10px;
     color: {theme.INK.name()};
     font-family: "{theme.MONO_FAMILY}";
@@ -138,14 +139,14 @@ class Chip(QPushButton):
                 QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0)
             )
             text_color = theme.lerp_color(theme.INK_SOFT, theme.INK, hover)
-        painter.drawRoundedRect(rect, 6, 6)
+        painter.drawRect(rect)
         painter.setFont(self.font())
         painter.setPen(text_color)
         painter.drawText(rect, Qt.AlignCenter, self.text())
 
 
 class ScheduleDialog(QDialog):
-    def __init__(self, task_text: str, parent=None) -> None:
+    def __init__(self, task_text: str, parent=None, spec=None) -> None:
         super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setWindowFlags(
@@ -163,7 +164,7 @@ class ScheduleDialog(QDialog):
         self._drag = None
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(30, 24, 30, 26)
+        outer.setContentsMargins(28, 22, 28, 28)
         outer.setSpacing(11)
 
         title = QLabel("它什么时候出现")
@@ -313,7 +314,19 @@ class ScheduleDialog(QDialog):
         actions.addWidget(confirm, 1)
         outer.addLayout(actions)
 
-        self._select_type("now")
+        if spec is not None:
+            self._time_edit.setTime(QTime(int(spec.hour), int(spec.minute)))
+            if spec.at:
+                self._date_edit.setDateTime(
+                    QDateTime.fromSecsSinceEpoch(int(spec.at))
+                )
+            for day in spec.weekdays:
+                if 0 <= day < len(self._weekday_chips):
+                    self._weekday_chips[day].setChecked(True)
+            for day in spec.monthdays:
+                if 1 <= day <= len(self._monthday_chips):
+                    self._monthday_chips[day - 1].setChecked(True)
+        self._select_type(spec.repeat if spec is not None else "now")
 
     # ---------- 交互 ----------
 
@@ -404,6 +417,7 @@ class ScheduleDialog(QDialog):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        square_corners(self)
         self._fit()
         parent = self.parentWidget()
         if parent is not None:
@@ -440,8 +454,8 @@ class ScheduleDialog(QDialog):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        card = QRectF(10, 8, self.width() - 20, self.height() - 18)
-        theme.paint_shadow(painter, card, 12, spread=16, alpha=34)
-        painter.setBrush(theme.PAPER)
+        card = QRectF(8, 6, self.width() - 16, self.height() - 14)
+        theme.paint_shadow(painter, card, 0, spread=14, alpha=32)
+        painter.fillRect(card, theme.PAPER)
         painter.setPen(QPen(theme.LINE, 1.0))
-        painter.drawRoundedRect(card, 12, 12)
+        painter.drawRect(card.adjusted(0.5, 0.5, -0.5, -0.5))

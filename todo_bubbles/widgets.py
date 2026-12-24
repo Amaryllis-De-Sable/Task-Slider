@@ -1,11 +1,11 @@
-"""可复用的冷峻风控件与文案工具。"""
+"""可复用的冷峻风控件与文案工具：全部直角，只有发丝线。"""
 from __future__ import annotations
 
 import time
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
+from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from . import theme
 
@@ -22,9 +22,9 @@ def relative_time(timestamp: float) -> str:
 
 
 class ColorDot(QWidget):
-    """任务颜色的小圆点。"""
+    """任务颜色的小方块。"""
 
-    def __init__(self, color: QColor, size: int = 10, parent=None) -> None:
+    def __init__(self, color: QColor, size: int = 9, parent=None) -> None:
         super().__init__(parent)
         self._color = QColor(color)
         self.setFixedSize(size, size)
@@ -35,18 +35,13 @@ class ColorDot(QWidget):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setPen(Qt.NoPen)
         painter.setBrush(self._color)
-        painter.drawEllipse(
-            QPointF(self.width() / 2, self.height() / 2),
-            self.width() / 2 - 0.5,
-            self.height() / 2 - 0.5,
-        )
+        painter.drawRect(self.rect())
 
 
 class ActionButton(QPushButton):
-    """发丝线描边的扁平按钮；主按钮用石墨底白字。"""
+    """发丝线描边的直角按钮；主按钮用石墨底白字。"""
 
     def __init__(
         self,
@@ -54,7 +49,7 @@ class ActionButton(QPushButton):
         kind: str = "primary",
         parent=None,
         height: int = 40,
-        radius: int = 6,
+        radius: int = 0,
         font_px: int = 12,
         tone: QColor | None = None,
     ) -> None:
@@ -101,15 +96,14 @@ class ActionButton(QPushButton):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
         hover = self._hover if self.isEnabled() else 0.0
         pressed = self.isDown() and self.isEnabled()
 
         if not self.isEnabled():
-            face = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
-            painter.setBrush(theme.SUNKEN)
+            face = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+            painter.fillRect(face, theme.SUNKEN)
             painter.setPen(QPen(theme.LINE, 1.0))
-            painter.drawRoundedRect(face, self.radius, self.radius)
+            painter.drawRect(face)
             painter.setFont(self.font())
             painter.setPen(theme.INK_FAINT)
             painter.drawText(face, Qt.AlignCenter, self.text())
@@ -118,47 +112,121 @@ class ActionButton(QPushButton):
         if self.kind == "primary":
             fill = theme.lerp_color(theme.INK, QColor("#2C3440"), hover)
             fill = theme.shade(fill, -0.10 * (1.0 if pressed else 0.0))
-            face = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
-            painter.setBrush(fill)
-            painter.setPen(Qt.NoPen)
-            painter.drawRoundedRect(face, self.radius, self.radius)
+            face = QRectF(0.0, 0.0, self.width(), self.height())
+            painter.fillRect(face, fill)
             painter.setFont(self.font())
             painter.setPen(QColor("#F7F8FA"))
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
         if self.kind in ("round", "round-ok", "danger"):
-            side = min(self.width(), self.height())
-            face = QRectF(1.0, 1.0, side - 2.0, side - 2.0).translated(
-                (self.width() - side) / 2, 0
-            )
+            face = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
             if self.kind == "danger":
-                painter.setBrush(theme.DANGER_SOFT)
+                painter.fillRect(face, theme.DANGER_SOFT)
                 painter.setPen(QPen(theme.DANGER, 1.0))
                 text_color = theme.DANGER
             elif self.kind == "round-ok":
-                painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+                painter.fillRect(face, theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
                 painter.setPen(QPen(theme.lerp_color(theme.LINE, theme.OK, hover), 1.0))
                 text_color = theme.lerp_color(theme.INK_SOFT, theme.OK, hover)
             else:
-                painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+                painter.fillRect(face, theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
                 painter.setPen(
                     QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0)
                 )
                 text_color = theme.lerp_color(theme.INK_SOFT, theme.INK, hover)
-            painter.drawEllipse(face)
+            painter.drawRect(face)
             painter.setFont(self.font())
             painter.setPen(text_color)
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
         # ghost / sticker：统一的白底发丝线
-        face = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
-        painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
-        painter.setPen(
-            QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0)
-        )
-        painter.drawRoundedRect(face, self.radius, self.radius)
+        face = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+        painter.fillRect(face, theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+        painter.setPen(QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0))
+        painter.drawRect(face)
         painter.setFont(self.font())
         painter.setPen(self.tone if self.tone is not None else theme.INK)
         painter.drawText(face, Qt.AlignCenter, self.text())
+
+
+class TimeRow(QPushButton):
+    """整行可点的时间选择：左边小时钟，右边当前计划。"""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(36)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setToolTip("选择提醒时间或重复计划")
+        self._hover = False
+        self._summary = ""
+
+    def set_summary(self, summary: str) -> None:
+        """summary 为空表示还没选时间。"""
+        self._summary = summary.strip()
+        if self._summary:
+            self.setToolTip(f"当前：{self._summary}（点击修改）")
+        else:
+            self.setToolTip("选择提醒时间或重复计划")
+        self.update()
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        selected = bool(self._summary)
+        if self._hover:
+            painter.fillRect(self.rect(), theme.SUNKEN)
+
+        ink = theme.INK if selected else theme.INK_FAINT
+        top = (self.height() - 10) / 2
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(theme.INK_FAINT, 1.1))
+        painter.drawRect(QRectF(9.0, top, 10.0, 10.0))
+        painter.drawLine(
+            QPointF(12.0, top + 2.5), QPointF(16.0, top + 2.5)
+        )
+        painter.drawLine(
+            QPointF(12.0, top + 5.0), QPointF(15.0, top + 5.0)
+        )
+
+        painter.setFont(theme.label_font(10))
+        painter.setPen(theme.INK_FAINT)
+        painter.drawText(
+            QRectF(26.0, 0.0, 30.0, self.height()),
+            Qt.AlignVCenter | Qt.AlignLeft,
+            "时间",
+        )
+
+        value_font = theme.body_font(11, selected)
+        metrics = QFontMetrics(value_font)
+        available = max(40.0, self.width() - 88.0)
+        label = metrics.elidedText(
+            self._summary or "未设置",
+            Qt.ElideRight,
+            int(available),
+        )
+        painter.setFont(value_font)
+        painter.setPen(ink)
+        painter.drawText(
+            QRectF(56.0, 0.0, available, self.height()),
+            Qt.AlignVCenter | Qt.AlignRight,
+            label,
+        )
+
+        y = self.height() / 2
+        x = self.width() - 12.0
+        painter.setPen(QPen(theme.INK_FAINT, 1.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.drawLine(QPointF(x - 3.6, y - 3.0), QPointF(x, y))
+        painter.drawLine(QPointF(x, y), QPointF(x - 3.6, y + 3.0))

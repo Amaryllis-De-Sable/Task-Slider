@@ -28,12 +28,15 @@ from PySide6.QtGui import (
     QPen,
     QRegion,
 )
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from . import theme
 from .models import Task, TaskStore
 from .physics import BUBBLE_PAD, BUBBLE_RADIUS, BubbleBody, pick_speed
+from .edit_dialog import EditDialog, apply_edit
+from .schedule_dialog import RepeatSpec
 from .widgets import ActionButton, ColorDot, relative_time
+from .winutil import square_corners
 
 SQUARE_SIZE = 78.0
 SQUARE_MARGIN = 24.0
@@ -154,6 +157,7 @@ class CompletePopover(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        square_corners(self)
         self._fade.stop()
         self._fade.start()
 
@@ -183,112 +187,11 @@ def _paint_popover_card(widget: QWidget) -> None:
     """浮层卡片统一的底：中性投影 + 纸白卡面 + 1px 发丝线。"""
     painter = QPainter(widget)
     painter.setRenderHint(QPainter.Antialiasing, True)
-    card = QRectF(10, 8, widget.width() - 20, widget.height() - 18)
-    theme.paint_shadow(painter, card, 12, spread=16, alpha=34)
-    painter.setBrush(theme.PAPER)
+    card = QRectF(8, 6, widget.width() - 16, widget.height() - 14)
+    theme.paint_shadow(painter, card, 0, spread=14, alpha=32)
+    painter.fillRect(card, theme.PAPER)
     painter.setPen(QPen(theme.LINE, 1.0))
-    painter.drawRoundedRect(card, 12, 12)
-
-
-class EditPopover(QWidget):
-    """编辑任务名称的小窗，弹在滑块旁边。"""
-
-    saved = Signal(str, str)
-
-    def __init__(self, task: Task) -> None:
-        super().__init__(
-            None,
-            Qt.Popup
-            | Qt.FramelessWindowHint
-            | Qt.WindowStaysOnTopHint
-            | Qt.NoDropShadowWindowHint,
-        )
-        self.task = task
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WA_DeleteOnClose, True)
-        self.setFixedWidth(320)
-        self.setWindowOpacity(0.0)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(34, 26, 34, 30)
-        layout.setSpacing(10)
-
-        header = QHBoxLayout()
-        header.setSpacing(10)
-        header.addWidget(ColorDot(QColor(task.color), 8))
-        title = QLabel("编辑任务")
-        title.setFont(theme.body_font(13, True))
-        title.setStyleSheet(f"color: {theme.INK.name()}; background: transparent;")
-        header.addWidget(title)
-        header.addStretch(1)
-        layout.addLayout(header)
-
-        self.edit = QLineEdit(task.text)
-        self.edit.setFixedHeight(38)
-        self.edit.setFont(theme.body_font(13))
-        self.edit.setMaxLength(60)
-        self.edit.setStyleSheet(
-            f"""
-            QLineEdit {{
-                background: {theme.PAPER.name()};
-                border: 1px solid {theme.LINE.name()};
-                border-radius: 6px;
-                padding: 0 10px;
-                color: {theme.INK.name()};
-                selection-background-color: {theme.INK.name()};
-                selection-color: {theme.PAPER.name()};
-            }}
-            QLineEdit:focus {{ border: 1.4px solid {theme.ACCENT.name()}; }}
-            """
-        )
-        layout.addWidget(self.edit)
-
-        hint = QLabel("回车保存 · Esc 放弃")
-        hint.setFont(theme.mono_font(10))
-        hint.setStyleSheet(f"color: {theme.INK_FAINT.name()}; background: transparent;")
-        layout.addWidget(hint)
-
-        actions = QHBoxLayout()
-        actions.setSpacing(8)
-        save = ActionButton("保存", "primary", height=38, radius=6, font_px=12)
-        cancel = ActionButton("取消", "ghost", height=38, radius=6, font_px=12)
-        actions.addWidget(save, 1)
-        actions.addWidget(cancel, 1)
-        layout.addLayout(actions)
-
-        save.clicked.connect(self._save)
-        cancel.clicked.connect(self.close)
-        self.edit.returnPressed.connect(self._save)
-
-        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade.setDuration(150)
-        self._fade.setEasingCurve(QEasingCurve.OutCubic)
-        self._fade.setStartValue(0.0)
-        self._fade.setEndValue(1.0)
-
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        self._fade.stop()
-        self._fade.start()
-        self.edit.setFocus()
-        self.edit.selectAll()
-
-    def _save(self) -> None:
-        text = self.edit.text().strip()
-        if not text:
-            self.edit.setFocus()
-            return
-        self.saved.emit(self.task.id, text)
-        self.close()
-
-    def keyPressEvent(self, event) -> None:
-        if event.key() == Qt.Key_Escape:
-            self.close()
-            return
-        super().keyPressEvent(event)
-
-    def paintEvent(self, event) -> None:
-        _paint_popover_card(self)
+    painter.drawRect(card.adjusted(0.5, 0.5, -0.5, -0.5))
 
 
 class Overlay(QWidget):
@@ -316,7 +219,8 @@ class Overlay(QWidget):
         self._particles: list[Particle] = []
         self._rings: list[Ring] = []
         self._press_id: str | None = None
-        self._popover: QWidget | None = None
+        self._popup: QWidget | None = None
+        self._frozen_id: str | None = None
         self._last_region = QRegion()
         self._save_acc = 0.0
         self._mask_acc = 0.0
@@ -365,8 +269,8 @@ class Overlay(QWidget):
         """收纳：方形滑入（小球照常滑动），小球边飞入方形边收成纯色小圆片，方形再滑走。"""
         if self._state != self.STATE_VISIBLE or not self._bodies:
             return
-        if self._popover is not None:
-            self._popover.close()
+        if self._popup is not None:
+            self._popup.close()
         self._particles.clear()
         self._rings.clear()
         self._press_id = None
@@ -479,8 +383,8 @@ class Overlay(QWidget):
         body = self._bodies.pop(task_id, None)
         if body is not None and self._state == self.STATE_VISIBLE:
             self._burst(body)
-        if self._popover is not None and self._popover.task.id == task_id:
-            self._popover.close()
+        if self._frozen_id == task_id and self._popup is not None:
+            self._popup.close()
         self._refresh_mask()
         self.update()
 
@@ -534,7 +438,7 @@ class Overlay(QWidget):
                 hover_id = body.task.id
                 break
 
-        frozen_id = self._popover.task.id if self._popover is not None else None
+        frozen_id = self._frozen_id
         peers = list(self._bodies.values())
         for body in peers:
             if body.task.id == frozen_id:
@@ -812,7 +716,6 @@ class Overlay(QWidget):
                     int(center.y() - radius),
                     int(radius * 2) + 2,
                     int(radius * 2) + 2,
-                    QRegion.Ellipse,
                 )
             )
         for particle in self._particles:
@@ -846,10 +749,10 @@ class Overlay(QWidget):
             SQUARE_SIZE,
             SQUARE_SIZE,
         )
-        theme.paint_shadow(painter, rect, 10, spread=12, alpha=32)
-        painter.setBrush(theme.PAPER)
+        theme.paint_shadow(painter, rect, 0, spread=12, alpha=30)
+        painter.fillRect(rect, theme.PAPER)
         painter.setPen(QPen(theme.LINE, 1.0))
-        painter.drawRoundedRect(rect, 10, 10)
+        painter.drawRect(rect)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -927,8 +830,8 @@ class Overlay(QWidget):
     def _open_popover(self, body: BubbleBody) -> None:
         if self._state != self.STATE_VISIBLE:
             return
-        if self._popover is not None:
-            self._popover.close()
+        if self._popup is not None:
+            self._popup.close()
         popover = CompletePopover(body.task)
         popover.completed.connect(self.store.complete)
         popover.cancelled.connect(self.store.delete)
@@ -937,25 +840,47 @@ class Overlay(QWidget):
         self._show_popover(popover, body)
 
     def _open_editor(self, task_id: str) -> None:
-        """在滑块旁边弹出编辑小窗。"""
+        """在滑块旁边弹出编辑窗：名称和时间都能改。"""
         if self._state != self.STATE_VISIBLE:
             return
         body = self._bodies.get(task_id)
         if body is None:
             return
-        if self._popover is not None:
-            self._popover.close()
-        editor = EditPopover(body.task)
-        editor.saved.connect(self._apply_edit)
-        editor.destroyed.connect(lambda *_, target=editor: self._clear_popover(target))
-        self._show_popover(editor, body)
-
-    def _apply_edit(self, task_id: str, text: str) -> None:
-        self.store.rename(task_id, text)
-        body = self._bodies.get(task_id)
-        if body is not None:
-            body.task.text = text
-        self.update()
+        if self._popup is not None:
+            self._popup.close()
+        self._frozen_id = task_id
+        dialog = EditDialog(
+            body.task.text,
+            RepeatSpec("now"),
+            QColor(body.task.color),
+            "编辑任务",
+        )
+        dialog.adjustSize()
+        center = self.mapToGlobal(body.visual_center().toPoint())
+        screen = QGuiApplication.screenAt(center) or QGuiApplication.primaryScreen()
+        available = screen.availableGeometry()
+        x = center.x() + int(body.radius) + 18
+        if x + dialog.width() > available.right() - 8:
+            x = center.x() - int(body.radius) - 18 - dialog.width()
+        x = max(available.left() + 8, min(x, available.right() - dialog.width() - 8))
+        y = max(
+            available.top() + 8,
+            min(
+                center.y() - dialog.height() // 2,
+                available.bottom() - dialog.height() - 8,
+            ),
+        )
+        dialog.move(int(x), int(y))
+        accepted = dialog.exec()
+        self._frozen_id = None
+        if accepted != QDialog.Accepted:
+            return
+        apply_edit(
+            self.store,
+            dialog.result_name,
+            dialog.result_spec,
+            task_id=task_id,
+        )
 
     def _show_popover(self, popover: QWidget, body: BubbleBody) -> None:
         popover.adjustSize()
@@ -972,13 +897,15 @@ class Overlay(QWidget):
         y = global_center.y() - height // 2
         y = max(available.top() + 8, min(y, available.bottom() - height - 8))
         popover.move(int(x), int(y))
-        self._popover = popover
+        self._popup = popover
+        self._frozen_id = body.task.id
         popover.show()
         popover.raise_()
 
     def _clear_popover(self, popover: QWidget) -> None:
-        if self._popover is popover:
-            self._popover = None
+        if self._popup is popover:
+            self._popup = None
+            self._frozen_id = None
 
     # ---------- 退出 ----------
 
@@ -990,7 +917,7 @@ class Overlay(QWidget):
         self.store.save()
 
     def closeEvent(self, event) -> None:
-        if self._popover is not None:
-            self._popover.close()
+        if self._popup is not None:
+            self._popup.close()
         self._timer.stop()
         super().closeEvent(event)

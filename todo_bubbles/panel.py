@@ -39,7 +39,9 @@ from PySide6.QtWidgets import (
 from . import theme
 from .models import Rule, Task, TaskStore
 from .schedule_dialog import RepeatSpec, ScheduleDialog
-from .widgets import ActionButton, relative_time
+from .edit_dialog import EditDialog, apply_edit, spec_from_rule
+from .widgets import ActionButton, TimeRow, relative_time
+from .winutil import square_corners
 
 SIDEBAR_WIDTH = 340
 
@@ -48,7 +50,7 @@ QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px 0; }
 QScrollBar::handle:vertical {
-    background: #C2C9D2; border-radius: 3px; min-height: 30px;
+    background: #C2C9D2; border-radius: 0; min-height: 30px;
 }
 QScrollBar::handle:vertical:hover { background: #98A2AD; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
@@ -70,91 +72,9 @@ class MarkLogo(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setPen(Qt.NoPen)
         painter.setBrush(theme.INK)
-        painter.drawEllipse(QPointF(11, 15.5), 9.0, 9.0)
+        painter.drawRect(QRectF(2, 7, 17, 17))
         painter.setBrush(theme.INK_FAINT)
-        painter.drawEllipse(QPointF(19.5, 7.0), 4.6, 4.6)
-
-
-class TimeRow(QPushButton):
-    """输入框里的第二行：整行可点的时间选择。"""
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self.setFixedHeight(36)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFocusPolicy(Qt.NoFocus)
-        self.setToolTip("选择提醒时间或重复计划")
-        self._hover = False
-        self._summary = ""
-
-    def set_plan(self, plan: RepeatSpec | None) -> None:
-        self._summary = plan.summary() if plan is not None else ""
-        if self._summary:
-            self.setToolTip(f"当前：{self._summary}（点击修改）")
-        else:
-            self.setToolTip("选择提醒时间或重复计划")
-        self.update()
-
-    def enterEvent(self, event) -> None:
-        self._hover = True
-        self.update()
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:
-        self._hover = False
-        self.update()
-        super().leaveEvent(event)
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        selected = bool(self._summary)
-        if self._hover:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(theme.SUNKEN)
-            painter.drawRoundedRect(
-                QRectF(0, 1, self.width(), self.height() - 2), 6, 6
-            )
-
-        ink = theme.INK if selected else theme.INK_FAINT
-        center = QPointF(12.0, self.height() / 2)
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(theme.INK_FAINT, 1.2))
-        painter.drawEllipse(center, 5.4, 5.4)
-        painter.setPen(QPen(theme.INK_FAINT, 1.2, Qt.SolidLine, Qt.RoundCap))
-        painter.drawLine(center, QPointF(center.x(), center.y() - 3.0))
-        painter.drawLine(center, QPointF(center.x() + 2.1, center.y() + 1.0))
-
-        painter.setFont(theme.label_font(10))
-        painter.setPen(theme.INK_FAINT)
-        painter.drawText(
-            QRectF(24.0, 0.0, 16.0, self.height()),
-            Qt.AlignVCenter | Qt.AlignLeft,
-            "时间",
-        )
-
-        value_font = theme.body_font(11, selected)
-        metrics = QFontMetrics(value_font)
-        available = max(40.0, self.width() - 92.0)
-        label = metrics.elidedText(
-            self._summary or "未设置",
-            Qt.ElideRight,
-            int(available),
-        )
-        painter.setFont(value_font)
-        painter.setPen(ink)
-        painter.drawText(
-            QRectF(44.0, 0.0, available, self.height()),
-            Qt.AlignVCenter | Qt.AlignRight,
-            label,
-        )
-
-        y = self.height() / 2
-        x = self.width() - 13.0
-        painter.setPen(QPen(theme.INK_FAINT, 1.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        painter.drawLine(QPointF(x - 3.6, y - 3.0), QPointF(x, y))
-        painter.drawLine(QPointF(x, y), QPointF(x - 3.6, y + 3.0))
+        painter.drawRect(QRectF(16, 3, 8, 8))
 
 
 class InputBar(QWidget):
@@ -213,7 +133,7 @@ class InputBar(QWidget):
 
     def set_plan(self, plan: RepeatSpec | None) -> None:
         self._plan = plan
-        self.time.set_plan(plan)
+        self.time.set_summary(plan.summary() if plan is not None else "")
         self._update_state()
         self.edit.setFocus()
 
@@ -247,7 +167,7 @@ class InputBar(QWidget):
     def clear_input(self) -> None:
         self.edit.clear()
         self._plan = None
-        self.time.set_plan(None)
+        self.time.set_summary("")
         self._update_state()
 
     def focus_input(self) -> None:
@@ -257,10 +177,10 @@ class InputBar(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
-        painter.setBrush(theme.PAPER)
+        painter.fillRect(rect, theme.PAPER)
         edge = theme.ACCENT if self._focused else theme.LINE
         painter.setPen(QPen(edge, 1.4 if self._focused else 1.0))
-        painter.drawRoundedRect(rect, 8, 8)
+        painter.drawRect(rect)
 
         painter.setPen(QPen(theme.LINE, 1.0))
         y = 44.5
@@ -268,7 +188,14 @@ class InputBar(QWidget):
 
 
 class TaskRow(QWidget):
-    def __init__(self, task: Task, store: TaskStore, completed: bool = False, parent=None) -> None:
+    def __init__(
+        self,
+        task: Task,
+        store: TaskStore,
+        completed: bool = False,
+        on_edit=None,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.task = task
         self.store = store
@@ -286,13 +213,20 @@ class TaskRow(QWidget):
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_hover_anim)
 
-        self._check = ActionButton("✓", "round-ok", height=26, radius=13, font_px=12)
+        self._edit = ActionButton("改", "round", height=26, font_px=11)
+        self._edit.setFixedWidth(26)
+        self._edit.setToolTip("编辑名称和时间")
+        if on_edit is not None:
+            self._edit.clicked.connect(lambda: on_edit(self.task))
+        self._edit.setParent(self)
+
+        self._check = ActionButton("✓", "round-ok", height=26, font_px=12)
         self._check.setFixedWidth(26)
         self._check.setToolTip("完成它")
         self._check.clicked.connect(lambda: self.store.complete(self.task.id))
         self._check.setParent(self)
 
-        self._del = ActionButton("×", "round", height=26, radius=13, font_px=13)
+        self._del = ActionButton("×", "round", height=26, font_px=13)
         self._del.setFixedWidth(26)
         self._del.setToolTip("删除这条待办")
         self._del.clicked.connect(self._on_delete_clicked)
@@ -303,6 +237,7 @@ class TaskRow(QWidget):
         self._arm_timer.timeout.connect(self._disarm_delete)
 
         if self.completed:
+            self._edit.hide()
             self._check.hide()
             self._del.hide()
 
@@ -347,6 +282,7 @@ class TaskRow(QWidget):
         if self.completed:
             return
         top = (self.height() - 26) // 2
+        self._edit.move(self.width() - 96, top)
         self._check.move(self.width() - 64, top)
         self._del.move(self.width() - 32, top)
 
@@ -357,9 +293,7 @@ class TaskRow(QWidget):
         if self._hover > 0.01:
             painter.setPen(Qt.NoPen)
             painter.setBrush(theme.with_alpha(theme.SUNKEN, int(255 * self._hover)))
-            painter.drawRoundedRect(
-                QRectF(0, 1, self.width(), self.height() - 2), 6, 6
-            )
+            painter.drawRect(QRectF(0, 1, self.width(), self.height() - 2))
 
         painter.setPen(QPen(theme.LINE, 1.0))
         painter.drawLine(
@@ -371,9 +305,9 @@ class TaskRow(QWidget):
             dot_color = theme.lerp_color(dot_color, theme.INK_FAINT, 0.55)
         painter.setPen(Qt.NoPen)
         painter.setBrush(dot_color)
-        painter.drawEllipse(QPointF(9.0, self.height() / 2), 4.5, 4.5)
+        painter.drawRect(QRectF(5.0, self.height() / 2 - 4.5, 9.0, 9.0))
 
-        text_width = max(60, self.width() - 34 - (30 if self.completed else 78))
+        text_width = max(60, self.width() - 34 - (30 if self.completed else 106))
         metrics = QFontMetrics(self._title_font)
         title = metrics.elidedText(self.task.text, Qt.ElideRight, text_width)
         painter.setFont(self._title_font)
@@ -402,7 +336,7 @@ class TaskRow(QWidget):
 class RuleRow(QWidget):
     """一条闹钟计划：显示重复规则和下次出现时间。"""
 
-    def __init__(self, rule: Rule, store: TaskStore, parent=None) -> None:
+    def __init__(self, rule: Rule, store: TaskStore, on_edit=None, parent=None) -> None:
         super().__init__(parent)
         self.rule = rule
         self.store = store
@@ -417,7 +351,14 @@ class RuleRow(QWidget):
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_hover_anim)
 
-        self._del = ActionButton("×", "round", height=24, radius=12, font_px=12)
+        self._edit = ActionButton("改", "round", height=24, font_px=10)
+        self._edit.setFixedWidth(24)
+        self._edit.setToolTip("编辑名称和时间")
+        if on_edit is not None:
+            self._edit.clicked.connect(lambda: on_edit(self.rule))
+        self._edit.setParent(self)
+
+        self._del = ActionButton("×", "round", height=24, font_px=12)
         self._del.setFixedWidth(24)
         self._del.setToolTip("删除这个闹钟计划")
         self._del.clicked.connect(self._on_delete_clicked)
@@ -465,7 +406,8 @@ class RuleRow(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._del.move(self.width() - 30, (self.height() - 24) // 2)
+        self._edit.move(self.width() - 58, (self.height() - 24) // 2)
+        self._del.move(self.width() - 29, (self.height() - 24) // 2)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -474,20 +416,16 @@ class RuleRow(QWidget):
         if self._hover > 0.01:
             painter.setPen(Qt.NoPen)
             painter.setBrush(theme.with_alpha(theme.PAPER, int(255 * self._hover)))
-            painter.drawRoundedRect(
-                QRectF(0, 1, self.width(), self.height() - 2), 6, 6
-            )
+            painter.drawRect(QRectF(0, 1, self.width(), self.height() - 2))
 
         color = QColor(self.rule.color)
-        center = QPointF(9.0, self.height() / 2)
+        top = self.height() / 2 - 5.5
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(color, 1.3))
-        painter.drawEllipse(center, 5.6, 5.6)
-        painter.setPen(QPen(color, 1.3, Qt.SolidLine, Qt.RoundCap))
-        painter.drawLine(center, QPointF(center.x(), center.y() - 3.1))
-        painter.drawLine(center, QPointF(center.x() + 2.2, center.y() + 1.0))
+        painter.setPen(QPen(color, 1.2))
+        painter.drawRect(QRectF(5.0, top, 11.0, 11.0))
+        painter.drawLine(QPointF(7.5, top + 3.0), QPointF(13.5, top + 3.0))
 
-        text_width = max(60, self.width() - 30 - 30)
+        text_width = max(60, self.width() - 30 - 62)
         metrics = QFontMetrics(self._title_font)
         title = metrics.elidedText(self.rule.text, Qt.ElideRight, text_width)
         painter.setFont(self._title_font)
@@ -517,10 +455,10 @@ class EmptyState(QWidget):
 
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(theme.LINE, 1.0))
-        painter.drawEllipse(QPointF(cx, cy - 26), 38.0, 38.0)
+        painter.drawRect(QRectF(cx - 38, cy - 64, 76, 76))
         painter.setPen(Qt.NoPen)
         painter.setBrush(theme.LINE_STRONG)
-        painter.drawEllipse(QPointF(cx + 24, cy - 52), 5.0, 5.0)
+        painter.drawRect(QRectF(cx + 20, cy - 56, 9, 9))
 
         painter.setFont(theme.body_font(13, True))
         painter.setPen(theme.INK_SOFT)
@@ -813,6 +751,36 @@ class MainPanel(QWidget):
         else:
             self._scroll_to_bottom()
 
+    def _edit_task(self, task: Task) -> None:
+        dialog = EditDialog(
+            task.text, RepeatSpec("now"), QColor(task.color), "编辑任务", self
+        )
+        if dialog.exec() != QDialog.Accepted:
+            return
+        apply_edit(
+            self.store,
+            dialog.result_name,
+            dialog.result_spec,
+            task_id=task.id,
+        )
+
+    def _edit_rule(self, rule: Rule) -> None:
+        dialog = EditDialog(
+            rule.text,
+            spec_from_rule(rule),
+            QColor(rule.color),
+            "编辑闹钟计划",
+            self,
+        )
+        if dialog.exec() != QDialog.Accepted:
+            return
+        apply_edit(
+            self.store,
+            dialog.result_name,
+            dialog.result_spec,
+            rule_id=rule.id,
+        )
+
     def _clear_layout(self, layout: QVBoxLayout) -> None:
         while layout.count():
             item = layout.takeAt(0)
@@ -835,7 +803,7 @@ class MainPanel(QWidget):
 
         if tasks:
             for task in tasks:
-                self._board_layout.addWidget(TaskRow(task, self.store))
+                self._board_layout.addWidget(TaskRow(task, self.store, on_edit=self._edit_task))
         else:
             self._board_layout.addWidget(EmptyState())
 
@@ -861,7 +829,7 @@ class MainPanel(QWidget):
         self._clear_layout(self._rule_layout)
         if rules:
             for rule in rules:
-                self._rule_layout.addWidget(RuleRow(rule, self.store))
+                self._rule_layout.addWidget(RuleRow(rule, self.store, on_edit=self._edit_rule))
             self._rule_layout.addStretch(1)
         self._rule_scroll.setVisible(bool(rules))
         self._rule_empty.setVisible(not rules)
@@ -884,6 +852,10 @@ class MainPanel(QWidget):
         self.raise_()
         self.activateWindow()
         self.input_bar.focus_input()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        square_corners(self)
 
     def close_for_real(self) -> None:
         self._allow_close = True

@@ -17,7 +17,6 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
-    QRadialGradient,
 )
 
 # ---------- 基础色 ----------
@@ -173,36 +172,63 @@ def distinct_color(used) -> QColor:
 # ---------- 文本 ----------
 
 
+def _tokens(text: str) -> list[str]:
+    """把文本切成「一个汉字」或「一个连续英文/数字串」，避免把单词拆开。"""
+    tokens: list[str] = []
+    buffer = ""
+    for char in text:
+        if char.isascii() and (char.isalnum() or char in "-_.:/+'#"):
+            buffer += char
+            continue
+        if buffer:
+            tokens.append(buffer)
+            buffer = ""
+        tokens.append(char)
+    if buffer:
+        tokens.append(buffer)
+    return tokens
+
+
 def wrap_text(text: str, font: QFont, max_width: float, max_lines: int) -> list[str]:
-    """按字符换行（适合中文），超出行数时在末尾补省略号。"""
+    """按 token 换行：中文逐字，英文单词整体不拆；超出行数补省略号。"""
     metrics = QFontMetricsF(font)
     lines: list[str] = []
     current = ""
-    index = 0
-    length = len(text)
-    while index < length:
-        char = text[index]
-        if char == "\n":
-            lines.append(current)
-            current = ""
-            index += 1
-            if len(lines) >= max_lines:
+
+    def push() -> bool:
+        lines.append(current)
+        return len(lines) >= max_lines
+
+    for token in _tokens(text):
+        if token == chr(10):
+            if push():
                 break
+            current = ""
             continue
-        if not current or metrics.horizontalAdvance(current + char) <= max_width:
-            current += char
-            index += 1
-        else:
-            lines.append(current)
-            current = ""
-            if len(lines) >= max_lines:
+        if not current or metrics.horizontalAdvance(current + token) <= max_width:
+            current += token
+            continue
+        if metrics.horizontalAdvance(token) <= max_width:
+            if push():
                 break
-    if len(lines) < max_lines and current:
+            current = token
+            continue
+        # 单个 token 本身就超宽（超长英文串），只能逐字拆
+        for char in token:
+            if current and metrics.horizontalAdvance(current + char) > max_width:
+                if push():
+                    break
+                current = ""
+            current += char
+        if len(lines) >= max_lines:
+            break
+
+    if len(lines) < max_lines:
         lines.append(current)
         current = ""
-    if current or index < length:
-        if not lines:
-            lines = [""]
+
+    # 还有剩余内容：最后一行加省略号，只补齐末尾
+    if current:
         last = lines[-1]
         while last and metrics.horizontalAdvance(last + "…") > max_width:
             last = last[:-1]
@@ -250,45 +276,41 @@ def paint_bubble(
     pad: float = BUBBLE_PAD,
     font_px: int = 0,
 ) -> None:
-    """画一枚哑光圆片；detail 控制文字与发丝线的显现程度。"""
+    """画一枚尖角方块；radius 是半边长，detail 控制文字与发丝线的显现程度。"""
     detail = max(0.0, min(1.0, detail))
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, True)
     cx, cy = center.x(), center.y()
+    half = radius
+    rect = QRectF(cx - half, cy - half, half * 2.0, half * 2.0)
 
-    # 1. 贴桌面的淡影
+    # 1. 贴桌面的一层硬投影（尖角风格不用柔和光晕）
     if radius >= 12:
-        shadow_radius = radius + min(pad, 6.0) * 0.6
-        shadow = QRadialGradient(QPointF(cx, cy + radius * 0.42), shadow_radius)
-        shadow.setColorAt(0.62, QColor(17, 21, 26, int(30 * detail)))
-        shadow.setColorAt(1.0, QColor(17, 21, 26, 0))
         painter.setPen(Qt.NoPen)
-        painter.setBrush(shadow)
-        painter.drawEllipse(
-            QPointF(cx, cy + radius * 0.42),
-            shadow_radius * 0.98,
-            shadow_radius * 0.9,
-        )
+        painter.setBrush(QColor(17, 21, 26, int(22 * detail)))
+        painter.drawRect(rect.translated(0, 4.0))
+        painter.setBrush(QColor(17, 21, 26, int(14 * detail)))
+        painter.drawRect(rect.translated(0, 7.0))
 
-    # 2. 哑光圆片本体：纯色，按压时压暗
+    # 2. 纯色方块本体
     fill = shade(base, -0.09 * press + 0.05 * hover)
     painter.setBrush(fill)
     painter.setPen(Qt.NoPen)
-    painter.drawEllipse(QPointF(cx, cy), radius, radius)
+    painter.drawRect(rect)
 
-    # 3. 内圈发丝线：小圆点阶段自动省略
+    # 3. 内圈发丝线：小方块阶段自动省略
     if radius >= 11 and detail > 0.01:
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, int(42 * detail)), 1.0))
-        painter.drawEllipse(QPointF(cx, cy), radius - 1.6, radius - 1.6)
+        painter.setPen(QPen(QColor(255, 255, 255, int(38 * detail)), 1.0))
+        painter.drawRect(rect.adjusted(1.5, 1.5, -1.5, -1.5))
 
-    # 4. 悬停外环
+    # 4. 悬停外框
     if hover > 0.01 and detail > 0.01:
         painter.setBrush(Qt.NoBrush)
         painter.setPen(
-            QPen(with_alpha(shade(base, 0.42), int(190 * hover * detail)), 1.6)
+            QPen(with_alpha(shade(base, 0.45), int(200 * hover * detail)), 1.4)
         )
-        painter.drawEllipse(QPointF(cx, cy), radius + 3.4, radius + 3.4)
+        painter.drawRect(rect.adjusted(-3.2, -3.2, 3.2, 3.2))
 
     if detail <= 0.01 or radius < 13:
         painter.restore()
@@ -296,19 +318,19 @@ def paint_bubble(
 
     # 5. 白色细字
     if text:
-        font_size = font_px or max(10, int(radius * 0.30))
+        font_size = font_px or max(10, int(radius * 0.29))
         font = _tuned(body_font(font_size, True), 0.3)
-        lines = wrap_text(text, font, radius * 1.42, 3)
+        lines = wrap_text(text, font, half * 1.78, 3)
         if lines:
             clip = QPainterPath()
-            clip.addEllipse(center, radius * 0.84, radius * 0.84)
+            clip.addRect(rect.adjusted(2.5, 2.5, -2.5, -2.5))
             painter.setClipPath(clip)
             painter.setOpacity(detail)
             painter.setFont(font)
             metrics = QFontMetricsF(font)
             line_height = metrics.height() * 1.02
             top = cy - line_height * len(lines) / 2 + metrics.ascent()
-            painter.setPen(QColor(255, 255, 255, 226))
+            painter.setPen(QColor(255, 255, 255, 230))
             for i, line in enumerate(lines):
                 width = metrics.horizontalAdvance(line)
                 painter.drawText(QPointF(cx - width / 2, top + i * line_height), line)
