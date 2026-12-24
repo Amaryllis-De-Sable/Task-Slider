@@ -135,7 +135,7 @@ class ActionButton(QPushButton):
             return
 
         if self.kind == "primary":
-            fill = theme.lerp_color(theme.INK, QColor("#2C3440"), hover)
+            fill = theme.lerp_color(theme.ACCENT, QColor("#1F4E7C"), hover)
             fill = theme.shade(fill, -0.10 * (1.0 if pressed else 0.0))
             face = QRectF(0.0, 0.0, self.width(), self.height())
             painter.fillRect(face, fill)

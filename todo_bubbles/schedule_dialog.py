@@ -130,7 +130,7 @@ class Chip(QPushButton):
         checked = self.isChecked()
         hover = self.underMouse()
         if checked:
-            painter.setBrush(theme.lerp_color(theme.INK, QColor("#2C3440"), 0.5 if hover else 0.0))
+            painter.setBrush(theme.lerp_color(theme.ACCENT, QColor("#1F4E7C"), 0.5 if hover else 0.0))
             painter.setPen(Qt.NoPen)
             text_color = QColor("#F7F8FA")
         else:

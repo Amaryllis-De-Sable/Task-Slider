@@ -19,33 +19,33 @@ from PySide6.QtGui import (
     QPen,
 )
 
-# ---------- 基础色 ----------
-INK = QColor("#14181D")
-INK_SOFT = QColor("#5E6774")
-INK_FAINT = QColor("#98A2AD")
+# ---------- 基础色：蓝 + 白 + 银 ----------
+INK = QColor("#17293C")
+INK_SOFT = QColor("#55677A")
+INK_FAINT = QColor("#93A1B0")
 
 PAPER = QColor("#FFFFFF")
-CANVAS = QColor("#F1F3F5")
-SUNKEN = QColor("#F7F8FA")
-LINE = QColor("#DFE3E8")
-LINE_STRONG = QColor("#C2C9D2")
+CANVAS = QColor("#EDF1F5")
+SUNKEN = QColor("#F5F8FA")
+LINE = QColor("#D7DFE7")
+LINE_STRONG = QColor("#B8C4D0")
 
-ACCENT = QColor("#27497A")
-ACCENT_SOFT = QColor("#E9EFF6")
-DANGER = QColor("#8A3F46")
-DANGER_SOFT = QColor("#F8EFEF")
-OK = QColor("#2E5B4A")
+ACCENT = QColor("#2B5F92")
+ACCENT_SOFT = QColor("#E4EEF7")
+DANGER = QColor("#8A4A50")
+DANGER_SOFT = QColor("#F7EEEF")
+OK = QColor("#2F6B5C")
 
-# 任务圆片的冷调色板：低饱和、偏深，白字清晰
+# 任务方块的莫兰迪色：低饱和、带灰，深色文字
 BUBBLE_COLORS = [
-    QColor("#39485A"),
-    QColor("#2C5A69"),
-    QColor("#3A5A4C"),
-    QColor("#2E4A78"),
-    QColor("#4A4463"),
-    QColor("#6A3F45"),
-    QColor("#2A3038"),
-    QColor("#4A5E6E"),
+    QColor("#8598AA"),  # 雾蓝
+    QColor("#8FA086"),  # 灰绿
+    QColor("#A08A92"),  # 藕荷
+    QColor("#A8907C"),  # 陶土
+    QColor("#8C85A0"),  # 灰紫
+    QColor("#7F958F"),  # 苍青
+    QColor("#A29689"),  # 暖灰
+    QColor("#97916F"),  # 橄榄
 ]
 
 # 圆片外围留白，同时作为透明窗口遮罩的余量
@@ -141,12 +141,15 @@ def with_alpha(color: QColor, alpha: int) -> QColor:
 
 def text_color_for(base: QColor) -> QColor:
     luma = 0.299 * base.red() + 0.587 * base.green() + 0.114 * base.blue()
-    return INK if luma > 165 else QColor("#FFFFFF")
+    return INK if luma > 118 else QColor("#FFFFFF")
 
 
 def is_cold(color: QColor) -> bool:
-    """判断颜色是否属于这套冷调体系（旧版的糖果色会被判为否）。"""
-    return color.lightnessF() <= 0.52 and color.hslSaturationF() <= 0.45
+    """判断颜色是否属于当前这套莫兰迪色板（旧版的深冷色会被判为否）。"""
+    return (
+        0.38 <= color.lightnessF() <= 0.66
+        and color.hslSaturationF() <= 0.32
+    )
 
 
 def distinct_color(used) -> QColor:
@@ -162,7 +165,7 @@ def distinct_color(used) -> QColor:
     index = len(keyed)
     while True:
         hue = (index * 137.508) % 360.0
-        red, green, blue = colorsys.hls_to_rgb(hue / 360.0, 0.36, 0.30)
+        red, green, blue = colorsys.hls_to_rgb(hue / 360.0, 0.57, 0.17)
         candidate = QColor(round(red * 255), round(green * 255), round(blue * 255))
         if (candidate.red(), candidate.green(), candidate.blue()) not in keyed:
             return candidate
@@ -324,6 +327,7 @@ def paint_bubble(
 
     # 2. 纯色方块本体
     fill = shade(base, -0.09 * press + 0.05 * hover)
+    ink = text_color_for(fill)
     painter.setBrush(fill)
     painter.setPen(Qt.NoPen)
     painter.drawRect(rect)
@@ -331,7 +335,7 @@ def paint_bubble(
     # 3. 内圈发丝线：小方块阶段自动省略
     if radius >= 11 and detail > 0.01:
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, int(38 * detail)), 1.0))
+        painter.setPen(QPen(with_alpha(ink, int(34 * detail)), 1.0))
         painter.drawRect(rect.adjusted(1.5, 1.5, -1.5, -1.5))
 
     # 4. 悬停外框
@@ -360,7 +364,7 @@ def paint_bubble(
             metrics = QFontMetricsF(font)
             line_height = metrics.height() * 1.02
             top = cy - line_height * len(lines) / 2 + metrics.ascent()
-            painter.setPen(QColor(255, 255, 255, 230))
+            painter.setPen(with_alpha(ink, 235))
             for i, line in enumerate(lines):
                 width = metrics.horizontalAdvance(line)
                 painter.drawText(QPointF(cx - width / 2, top + i * line_height), line)
