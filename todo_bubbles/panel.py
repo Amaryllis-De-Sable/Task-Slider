@@ -66,13 +66,13 @@ class MarkLogo(QWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setFixedSize(26, 26)
+        self.setFixedSize(27, 27)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, False)
-        step = 6.6
-        paint_t(painter, 13.0 - step * 1.5, 13.0 - step * 1.5, step, theme.INK)
+        step = 7.0
+        paint_t(painter, 3.0, 3.0, step, theme.INK)
 
 
 class InputBar(QWidget):
