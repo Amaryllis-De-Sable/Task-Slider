@@ -40,6 +40,7 @@ from . import theme
 from .models import Rule, Task, TaskStore
 from .schedule_dialog import RepeatSpec, ScheduleDialog
 from .edit_dialog import EditDialog, apply_edit, spec_from_rule
+from .icon import paint_t
 from .widgets import ActionButton, TimeRow, relative_time
 from .winutil import square_corners
 
@@ -61,7 +62,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 
 
 class MarkLogo(QWidget):
-    """左上角的标识：一大一小两枚圆片。"""
+    """左上角的标识：五个小方块组成的 T。"""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -69,12 +70,9 @@ class MarkLogo(QWidget):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(theme.INK)
-        painter.drawRect(QRectF(2, 7, 17, 17))
-        painter.setBrush(theme.INK_FAINT)
-        painter.drawRect(QRectF(16, 3, 8, 8))
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        cell = 5.6
+        paint_t(painter, 13.0 - cell * 1.5, 13.0 - cell * 1.5, cell, theme.INK)
 
 
 class InputBar(QWidget):
