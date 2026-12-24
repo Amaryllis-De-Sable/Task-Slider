@@ -654,7 +654,7 @@ class TaskStore(QObject):
         changed = False
         for rule in self._rules:
             key = rule.color.lower()
-            if key in used or not theme.is_cold(QColor(rule.color)):
+            if key in used or not theme.is_palette_color(QColor(rule.color)):
                 rule.color = self._pick_color(used)
                 key = rule.color.lower()
                 changed = True
@@ -663,7 +663,7 @@ class TaskStore(QObject):
         ordered += [task for task in self._tasks if task.completed_at > 0]
         for task in ordered:
             key = task.color.lower()
-            if key in used or not theme.is_cold(QColor(task.color)):
+            if key in used or not theme.is_palette_color(QColor(task.color)):
                 task.color = self._pick_color(used)
                 key = task.color.lower()
                 changed = True

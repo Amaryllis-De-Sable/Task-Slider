@@ -19,33 +19,33 @@ from PySide6.QtGui import (
     QPen,
 )
 
-# ---------- 基础色：蓝 + 白 + 银 ----------
-INK = QColor("#17293C")
-INK_SOFT = QColor("#55677A")
-INK_FAINT = QColor("#93A1B0")
+# ---------- 基础色：纸白 + 炭黑字 + 靛蓝点缀 ----------
+INK = QColor("#212428")
+INK_SOFT = QColor("#5A6068")
+INK_FAINT = QColor("#9298A1")
 
 PAPER = QColor("#FFFFFF")
-CANVAS = QColor("#EDF1F5")
-SUNKEN = QColor("#F5F8FA")
-LINE = QColor("#D7DFE7")
-LINE_STRONG = QColor("#B8C4D0")
+CANVAS = QColor("#F6F6F4")
+SUNKEN = QColor("#FAFAF8")
+LINE = QColor("#E3E4E0")
+LINE_STRONG = QColor("#C7C9C4")
 
-ACCENT = QColor("#2B5F92")
-ACCENT_SOFT = QColor("#E4EEF7")
-DANGER = QColor("#8A4A50")
-DANGER_SOFT = QColor("#F7EEEF")
-OK = QColor("#2F6B5C")
+ACCENT = QColor("#2F4FB8")
+ACCENT_SOFT = QColor("#E9EDFB")
+DANGER = QColor("#B33A2B")
+DANGER_SOFT = QColor("#FBEEEC")
+OK = QColor("#1E8672")
 
-# 任务方块的莫兰迪色：低饱和、带灰，深色文字
+# 任务方块：八种有生气但不刺眼的颜色，白字清晰
 BUBBLE_COLORS = [
-    QColor("#8598AA"),  # 雾蓝
-    QColor("#8FA086"),  # 灰绿
-    QColor("#A08A92"),  # 藕荷
-    QColor("#A8907C"),  # 陶土
-    QColor("#8C85A0"),  # 灰紫
-    QColor("#7F958F"),  # 苍青
-    QColor("#A29689"),  # 暖灰
-    QColor("#97916F"),  # 橄榄
+    QColor("#D95B43"),  # 珊瑚
+    QColor("#D08A2C"),  # 琥珀
+    QColor("#6B9A46"),  # 苔绿
+    QColor("#2F8FBF"),  # 青蓝
+    QColor("#4A63B5"),  # 靛蓝
+    QColor("#C97A45"),  # 杏橘
+    QColor("#7C67B8"),  # 紫罗兰
+    QColor("#3E8F7E"),  # 松绿
 ]
 
 # 圆片外围留白，同时作为透明窗口遮罩的余量
@@ -141,14 +141,14 @@ def with_alpha(color: QColor, alpha: int) -> QColor:
 
 def text_color_for(base: QColor) -> QColor:
     luma = 0.299 * base.red() + 0.587 * base.green() + 0.114 * base.blue()
-    return INK if luma > 118 else QColor("#FFFFFF")
+    return INK if luma > 150 else QColor("#FFFFFF")
 
 
-def is_cold(color: QColor) -> bool:
-    """判断颜色是否属于当前这套莫兰迪色板（旧版的深冷色会被判为否）。"""
+def is_palette_color(color: QColor) -> bool:
+    """判断颜色是否属于当前这套色板（旧的灰调、糖果色都会被判为否）。"""
     return (
-        0.38 <= color.lightnessF() <= 0.66
-        and color.hslSaturationF() <= 0.32
+        0.38 <= color.lightnessF() <= 0.62
+        and color.hslSaturationF() >= 0.30
     )
 
 
@@ -165,7 +165,7 @@ def distinct_color(used) -> QColor:
     index = len(keyed)
     while True:
         hue = (index * 137.508) % 360.0
-        red, green, blue = colorsys.hls_to_rgb(hue / 360.0, 0.57, 0.17)
+        red, green, blue = colorsys.hls_to_rgb(hue / 360.0, 0.47, 0.42)
         candidate = QColor(round(red * 255), round(green * 255), round(blue * 255))
         if (candidate.red(), candidate.green(), candidate.blue()) not in keyed:
             return candidate
