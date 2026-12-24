@@ -173,19 +173,38 @@ def distinct_color(used) -> QColor:
 
 
 def _tokens(text: str) -> list[str]:
-    """把文本切成「一个汉字」或「一个连续英文/数字串」，避免把单词拆开。"""
+    """切成「一个汉字」或「一个英文/数字串」；`-1224` 这种日期后缀作为一个整体。"""
+    word_chars = set("_.:/+'#")
     tokens: list[str] = []
-    buffer = ""
-    for char in text:
-        if char.isascii() and (char.isalnum() or char in "-_.:/+'#"):
-            buffer += char
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char.isascii() and (char.isalnum() or char in word_chars):
+            end = index + 1
+            while end < length:
+                nxt = text[end]
+                if nxt.isascii() and (nxt.isalnum() or nxt in word_chars):
+                    end += 1
+                    continue
+                break
+            tokens.append(text[index:end])
+            index = end
             continue
-        if buffer:
-            tokens.append(buffer)
-            buffer = ""
+        if (
+            char == "-"
+            and index + 1 < length
+            and text[index + 1].isascii()
+            and text[index + 1].isdigit()
+        ):
+            end = index + 1
+            while end < length and text[end].isascii() and text[end].isdigit():
+                end += 1
+            tokens.append(text[index:end])
+            index = end
+            continue
         tokens.append(char)
-    if buffer:
-        tokens.append(buffer)
+        index += 1
     return tokens
 
 
@@ -226,6 +245,17 @@ def wrap_text(text: str, font: QFont, max_width: float, max_lines: int) -> list[
     if len(lines) < max_lines:
         lines.append(current)
         current = ""
+
+    # 避免最后一行只剩一个字：从上借一个字下来
+    if (
+        len(lines) >= 2
+        and len(lines[-1]) == 1
+        and len(lines[-2]) > 2
+    ):
+        moved = lines[-2][-1] + lines[-1]
+        if metrics.horizontalAdvance(moved) <= max_width:
+            lines[-2] = lines[-2][:-1]
+            lines[-1] = moved
 
     # 还有剩余内容：最后一行加省略号，只补齐末尾
     if current:
@@ -320,7 +350,7 @@ def paint_bubble(
     if text:
         font_size = font_px or max(10, int(radius * 0.29))
         font = _tuned(body_font(font_size, True), 0.3)
-        lines = wrap_text(text, font, half * 1.78, 3)
+        lines = wrap_text(text, font, half * 1.84, 3)
         if lines:
             clip = QPainterPath()
             clip.addRect(rect.adjusted(2.5, 2.5, -2.5, -2.5))

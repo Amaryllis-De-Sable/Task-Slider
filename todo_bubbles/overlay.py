@@ -705,9 +705,7 @@ class Overlay(QWidget):
             )
         for body in self._bodies.values():
             center = body.visual_center()
-            hover = body.hover if self._state == self.STATE_VISIBLE else 0.0
-            scale = (1.0 + 0.055 * hover) if self._state == self.STATE_VISIBLE else 1.0
-            radius = body.draw_radius * scale
+            radius = body.draw_radius
             radius += BUBBLE_PAD if body.detail > 0.5 else 6.0
             radius += 4.0
             region = region.united(
@@ -770,11 +768,11 @@ class Overlay(QWidget):
                 else 0.0
             )
             hover = body.hover if self._state == self.STATE_VISIBLE else 0.0
-            scale = 1.0 + 0.055 * hover - 0.05 * pressed
+            # 悬停和按压不再改变尺寸，避免文字重新换行
             theme.paint_bubble(
                 painter,
                 body.visual_center(),
-                body.draw_radius * scale,
+                body.draw_radius,
                 base,
                 text=body.task.text,
                 hover=hover,
