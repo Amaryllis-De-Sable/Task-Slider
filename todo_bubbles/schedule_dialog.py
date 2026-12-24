@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
-from .widgets import CandyButton
+from .widgets import ActionButton
 
 WEEKDAY_SHORT = ["一", "二", "三", "四", "五", "六", "日"]
 
@@ -40,20 +40,21 @@ REPEAT_CHOICES = [
 
 TIME_STYLE = f"""
 QTimeEdit, QDateTimeEdit {{
-    background: {theme.CARD_INNER.name()};
-    border: 1.6px solid {theme.CARD_EDGE.name()};
-    border-radius: 12px;
+    background: {theme.PAPER.name()};
+    border: 1px solid {theme.LINE.name()};
+    border-radius: 6px;
     padding: 6px 10px;
     color: {theme.INK.name()};
+    font-family: "{theme.MONO_FAMILY}";
     font-size: 14px;
     font-weight: 600;
 }}
 QTimeEdit:focus, QDateTimeEdit:focus {{
-    border: 2px solid {theme.PINK.name()};
+    border: 1.4px solid {theme.ACCENT.name()};
 }}
 QTimeEdit, QDateTimeEdit {{
-    selection-background-color: {theme.PINK_SOFT.name()};
-    selection-color: {theme.INK.name()};
+    selection-background-color: {theme.INK.name()};
+    selection-color: {theme.PAPER.name()};
 }}
 """
 
@@ -102,7 +103,7 @@ class RepeatSpec:
 
 
 class Chip(QPushButton):
-    """糖果风的小选择块。"""
+    """发丝线描边的小选择块，选中时整块反白。"""
 
     def __init__(
         self,
@@ -124,20 +125,20 @@ class Chip(QPushButton):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        rect = QRectF(0.8, 0.8, self.width() - 1.6, self.height() - 1.6)
+        rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
         checked = self.isChecked()
         hover = self.underMouse()
         if checked:
-            face = theme.PINK if hover else theme.PINK_DEEP
-            edge = theme.INK
-            text_color = QColor("#FFF9F2")
+            painter.setBrush(theme.lerp_color(theme.INK, QColor("#2C3440"), 0.5 if hover else 0.0))
+            painter.setPen(Qt.NoPen)
+            text_color = QColor("#F7F8FA")
         else:
-            face = QColor("#FFEEDA") if hover else theme.CARD_INNER
-            edge = theme.CARD_EDGE
-            text_color = theme.INK if hover else theme.INK_SOFT
-        painter.setBrush(face)
-        painter.setPen(QPen(edge, 1.6))
-        painter.drawRoundedRect(rect, 11, 11)
+            painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+            painter.setPen(
+                QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0)
+            )
+            text_color = theme.lerp_color(theme.INK_SOFT, theme.INK, hover)
+        painter.drawRoundedRect(rect, 6, 6)
         painter.setFont(self.font())
         painter.setPen(text_color)
         painter.drawText(rect, Qt.AlignCenter, self.text())
@@ -165,13 +166,13 @@ class ScheduleDialog(QDialog):
         outer.setContentsMargins(30, 24, 30, 26)
         outer.setSpacing(11)
 
-        title = QLabel("它什么时候出现？")
-        title.setFont(theme.display_font(21))
+        title = QLabel("它什么时候出现")
+        title.setFont(theme.body_font(15, True))
         title.setStyleSheet(f"color: {theme.INK.name()}; background: transparent;")
         outer.addWidget(title)
 
         subtitle = QLabel(f"「{task_text}」")
-        subtitle.setFont(theme.body_font(11))
+        subtitle.setFont(theme.mono_font(10))
         subtitle.setStyleSheet(
             f"color: {theme.INK_SOFT.name()}; background: transparent;"
         )
@@ -206,7 +207,7 @@ class ScheduleDialog(QDialog):
         self._time_edit.setButtonSymbols(QAbstractSpinBox.NoButtons)
         self._time_edit.setStyleSheet(TIME_STYLE)
         self._time_edit.setSelectedSection(QDateTimeEdit.Section.NoSection)
-        tip = QLabel("到点自动放一颗糖")
+        tip = QLabel("到点自动放上桌面")
         tip.setFont(theme.body_font(10))
         tip.setStyleSheet(
             f"color: {theme.INK_SOFT.name()}; background: transparent;"
@@ -295,7 +296,7 @@ class ScheduleDialog(QDialog):
         self._error = QLabel("")
         self._error.setFont(theme.body_font(11, True))
         self._error.setStyleSheet(
-            f"color: {theme.PINK_DEEP.name()}; background: transparent;"
+            f"color: {theme.DANGER.name()}; background: transparent;"
         )
         self._error.hide()
         outer.addWidget(self._error)
@@ -303,9 +304,9 @@ class ScheduleDialog(QDialog):
         # ---------- 按钮 ----------
         actions = QHBoxLayout()
         actions.setSpacing(10)
-        cancel = CandyButton("再想想", "ghost", height=44, radius=14)
-        cancel.setFixedWidth(118)
-        confirm = CandyButton("就这个时间", "primary", height=44, radius=14)
+        cancel = ActionButton("取消", "ghost", height=40, radius=6)
+        cancel.setFixedWidth(104)
+        confirm = ActionButton("确定", "primary", height=40, radius=6)
         cancel.clicked.connect(self.reject)
         confirm.clicked.connect(self._confirm)
         actions.addWidget(cancel)
@@ -439,17 +440,8 @@ class ScheduleDialog(QDialog):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        card = QRectF(12, 10, self.width() - 24, self.height() - 22)
-        theme.paint_soft_shadow(painter, card, 24, spread=12, alpha=80)
-        painter.setBrush(theme.CREAM)
-        painter.setPen(QPen(theme.INK, 2))
-        painter.drawRoundedRect(card, 24, 24)
-
-        painter.setPen(Qt.NoPen)
-        for index, color in enumerate((theme.PINK, theme.MINT, theme.LEMON)):
-            painter.setBrush(theme.with_alpha(color, 190))
-            painter.drawEllipse(
-                QPointF(card.right() - 26 - index * 13, card.top() + 20),
-                3.4,
-                3.4,
-            )
+        card = QRectF(10, 8, self.width() - 20, self.height() - 18)
+        theme.paint_shadow(painter, card, 12, spread=16, alpha=34)
+        painter.setBrush(theme.PAPER)
+        painter.setPen(QPen(theme.LINE, 1.0))
+        painter.drawRoundedRect(card, 12, 12)

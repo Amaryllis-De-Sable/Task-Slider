@@ -13,7 +13,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from todo_bubbles import theme
-from todo_bubbles.icon import jelly_icon
+from todo_bubbles.icon import app_icon
 from todo_bubbles.models import TaskStore
 from todo_bubbles.overlay import Overlay
 from todo_bubbles.panel import MainPanel
@@ -74,35 +74,35 @@ class AppController:
         self._fade_in.start()
 
     def _setup_tray(self) -> None:
-        self._tray = QSystemTrayIcon(jelly_icon(), self.app)
+        self._tray = QSystemTrayIcon(app_icon(), self.app)
         self._tray.setToolTip("Task Slider")
         self._menu = QMenu()
         self._menu.setStyleSheet(
             f"""
             QMenu {{
-                background: {theme.CARD.name()};
-                border: 1px solid {theme.CARD_EDGE.name()};
-                border-radius: 12px;
-                padding: 6px;
+                background: {theme.PAPER.name()};
+                border: 1px solid {theme.LINE.name()};
+                border-radius: 8px;
+                padding: 5px;
                 color: {theme.INK.name()};
             }}
             QMenu::item {{
-                padding: 8px 28px 8px 18px;
-                border-radius: 8px;
+                padding: 7px 26px 7px 14px;
+                border-radius: 5px;
                 font-family: "Microsoft YaHei UI";
                 font-size: 12px;
             }}
             QMenu::item:selected {{
-                background: {theme.PINK_SOFT.name()};
-                color: {theme.PINK_DEEP.name()};
+                background: {theme.ACCENT_SOFT.name()};
+                color: {theme.INK.name()};
             }}
             QMenu::item:disabled {{
-                color: #B7A79B;
+                color: {theme.INK_FAINT.name()};
             }}
             QMenu::separator {{
                 height: 1px;
-                background: {theme.CARD_EDGE.name()};
-                margin: 5px 10px;
+                background: {theme.LINE.name()};
+                margin: 4px 8px;
             }}
             """
         )
@@ -189,7 +189,7 @@ def main() -> int:
 
     theme.init_fonts()
     app.setFont(theme.body_font(12))
-    app.setWindowIcon(jelly_icon())
+    app.setWindowIcon(app_icon())
     app.setAttribute(Qt.AA_DontShowIconsInMenus, False)
 
     first_instance, server = _acquire_single_instance()

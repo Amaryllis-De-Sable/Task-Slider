@@ -1,9 +1,12 @@
-"""视觉语言：糖果工坊配色 + 程序化绘制的果冻球。
+"""视觉语言：冷峻的「仪表」风格。
 
-所有界面元素都由 QPainter 现场绘制，不依赖任何图片资源，
-因此在打包或换机器时不会出现素材丢失的问题。
+石墨色文字、纸白卡面、1px 发丝线、等宽数字；没有渐变、没有光晕。
+桌面上的任务是一枚哑光圆片：纯色填充 + 内圈发丝线 + 白色细字，
+像放在桌面上的石子，而不是糖果。
 """
 from __future__ import annotations
+
+import colorsys
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
@@ -17,86 +20,72 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
-INK = QColor("#3B2230")
-INK_SOFT = QColor("#8A6C74")
-CREAM = QColor("#FFF4E4")
-CARD = QColor("#FFFCF6")
-CARD_INNER = QColor("#FFF8EC")
-CARD_EDGE = QColor("#ECD3BB")
-PINK = QColor("#FF7C9C")
-PINK_DEEP = QColor("#E4577F")
-PINK_SOFT = QColor("#FFD3DF")
-MINT = QColor("#54D6B7")
-MINT_DEEP = QColor("#2FAE92")
-TANGERINE = QColor("#FFB347")
-LEMON = QColor("#FFD94A")
-GRAPE = QColor("#A78BFA")
-BLUEBERRY = QColor("#63A9FF")
-PEACH = QColor("#FF8F66")
-SKY = QColor("#7BD3F7")
+# ---------- 基础色 ----------
+INK = QColor("#14181D")
+INK_SOFT = QColor("#5E6774")
+INK_FAINT = QColor("#98A2AD")
 
-CANDY_COLORS = [PINK, TANGERINE, MINT, BLUEBERRY, GRAPE, LEMON, PEACH, SKY]
+PAPER = QColor("#FFFFFF")
+CANVAS = QColor("#F1F3F5")
+SUNKEN = QColor("#F7F8FA")
+LINE = QColor("#DFE3E8")
+LINE_STRONG = QColor("#C2C9D2")
 
+ACCENT = QColor("#27497A")
+ACCENT_SOFT = QColor("#E9EFF6")
+DANGER = QColor("#8A3F46")
+DANGER_SOFT = QColor("#F8EFEF")
+OK = QColor("#2E5B4A")
 
-def distinct_color(used: set[str]) -> QColor:
-    """挑一个还没被用过的糖果色；色板用尽后按黄金角生成新的颜色。"""
-    used = {value.lower() for value in used}
-    for color in CANDY_COLORS:
-        if color.name().lower() not in used:
-            return QColor(color)
-    hues: list[float] = []
-    for value in used:
-        color = QColor(value)
-        if not color.isValid():
-            continue
-        hue = color.hsvHueF()
-        if hue >= 0.0:
-            hues.append(hue)
-    limit = min(0.045, 0.7 / max(1, len(hues)))
-    hue = 0.11
-    best: QColor | None = None
-    best_gap = -1.0
-    for _ in range(240):
-        candidate = QColor.fromHsvF(hue, 0.52, 0.97)
-        if candidate.name().lower() not in used:
-            gap = min(
-                (min(abs(hue - other), 1.0 - abs(hue - other)) for other in hues),
-                default=1.0,
-            )
-            if gap >= limit:
-                return candidate
-            if gap > best_gap:
-                best_gap = gap
-                best = candidate
-        hue = (hue + 0.381966011) % 1.0
-    return best or QColor.fromHsvF(hue, 0.52, 0.97)
+# 任务圆片的冷调色板：低饱和、偏深，白字清晰
+BUBBLE_COLORS = [
+    QColor("#39485A"),
+    QColor("#2C5A69"),
+    QColor("#3A5A4C"),
+    QColor("#2E4A78"),
+    QColor("#4A4463"),
+    QColor("#6A3F45"),
+    QColor("#2A3038"),
+    QColor("#4A5E6E"),
+]
 
+# 圆片外围留白，同时作为透明窗口遮罩的余量
+BUBBLE_PAD = 10
 
-# 果冻球外围光晕留白，同时作为透明窗口遮罩的余量
-BUBBLE_PAD = 14
-
-DISPLAY_FAMILY = "幼圆"
+DISPLAY_FAMILY = "Microsoft YaHei UI"
 BODY_FAMILY = "Microsoft YaHei UI"
+MONO_FAMILY = "Consolas"
 
 
 def init_fonts() -> None:
     """挑选本机可用的字体，保证换机器时不会退化成方块。"""
-    global DISPLAY_FAMILY, BODY_FAMILY
+    global DISPLAY_FAMILY, BODY_FAMILY, MONO_FAMILY
     families = set(QFontDatabase.families())
-    for candidate in ("幼圆", "华文琥珀", "Microsoft YaHei UI"):
+    for candidate in ("HarmonyOS Sans SC", "思源黑体", "Microsoft YaHei UI"):
         if candidate in families:
             DISPLAY_FAMILY = candidate
             break
-    for candidate in ("Microsoft YaHei UI", "Microsoft YaHei", "SimSun"):
+    for candidate in ("Microsoft YaHei UI", "Microsoft YaHei", "SimHei"):
         if candidate in families:
             BODY_FAMILY = candidate
             break
+    for candidate in ("Cascadia Mono", "Consolas", "JetBrains Mono", "Courier New"):
+        if candidate in families:
+            MONO_FAMILY = candidate
+            break
+
+
+def _tuned(font: QFont, spacing: float = 0.0) -> QFont:
+    if spacing:
+        font.setLetterSpacing(QFont.AbsoluteSpacing, spacing)
+    return font
 
 
 def display_font(px: int, bold: bool = True) -> QFont:
     font = QFont(DISPLAY_FAMILY)
     font.setPixelSize(px)
     font.setBold(bold)
+    font.setLetterSpacing(QFont.AbsoluteSpacing, 0.4)
     return font
 
 
@@ -105,6 +94,27 @@ def body_font(px: int, bold: bool = False) -> QFont:
     font.setPixelSize(px)
     font.setBold(bold)
     return font
+
+
+def mono_font(px: int, bold: bool = False) -> QFont:
+    """数字与元信息用等宽字体，读数更整齐。"""
+    font = QFont(MONO_FAMILY)
+    font.setPixelSize(px)
+    font.setBold(bold)
+    font.setLetterSpacing(QFont.AbsoluteSpacing, 0.2)
+    return font
+
+
+def label_font(px: int = 10) -> QFont:
+    """小节标题：小字号、宽字距、弱色。"""
+    font = QFont(BODY_FAMILY)
+    font.setPixelSize(px)
+    font.setBold(True)
+    font.setLetterSpacing(QFont.AbsoluteSpacing, 1.6)
+    return font
+
+
+# ---------- 颜色工具 ----------
 
 
 def lerp_color(a: QColor, b: QColor, t: float) -> QColor:
@@ -121,7 +131,7 @@ def shade(color: QColor, amount: float) -> QColor:
     """amount > 0 提亮，amount < 0 压暗。"""
     if amount >= 0:
         return lerp_color(color, QColor(255, 255, 255, 255), amount)
-    return lerp_color(color, QColor(42, 20, 32, color.alpha()), -amount)
+    return lerp_color(color, QColor(10, 13, 17, color.alpha()), -amount)
 
 
 def with_alpha(color: QColor, alpha: int) -> QColor:
@@ -132,7 +142,35 @@ def with_alpha(color: QColor, alpha: int) -> QColor:
 
 def text_color_for(base: QColor) -> QColor:
     luma = 0.299 * base.red() + 0.587 * base.green() + 0.114 * base.blue()
-    return INK if luma > 140 else QColor("#FFFBF3")
+    return INK if luma > 165 else QColor("#FFFFFF")
+
+
+def is_cold(color: QColor) -> bool:
+    """判断颜色是否属于这套冷调体系（旧版的糖果色会被判为否）。"""
+    return color.lightnessF() <= 0.52 and color.hslSaturationF() <= 0.45
+
+
+def distinct_color(used) -> QColor:
+    """挑一个和已用颜色都拉得开的颜色：色板优先，用尽后按黄金角生成。"""
+    keyed = set()
+    for color in used:
+        value = QColor(color) if isinstance(color, str) else color
+        if isinstance(value, QColor) and value.isValid():
+            keyed.add((value.red(), value.green(), value.blue()))
+    for color in BUBBLE_COLORS:
+        if (color.red(), color.green(), color.blue()) not in keyed:
+            return QColor(color)
+    index = len(keyed)
+    while True:
+        hue = (index * 137.508) % 360.0
+        red, green, blue = colorsys.hls_to_rgb(hue / 360.0, 0.36, 0.30)
+        candidate = QColor(round(red * 255), round(green * 255), round(blue * 255))
+        if (candidate.red(), candidate.green(), candidate.blue()) not in keyed:
+            return candidate
+        index += 1
+
+
+# ---------- 文本 ----------
 
 
 def wrap_text(text: str, font: QFont, max_width: float, max_lines: int) -> list[str]:
@@ -172,14 +210,17 @@ def wrap_text(text: str, font: QFont, max_width: float, max_lines: int) -> list[
     return lines
 
 
-def paint_soft_shadow(
+# ---------- 绘制 ----------
+
+
+def paint_shadow(
     painter: QPainter,
     rect: QRectF,
     radius: float,
-    spread: float = 12.0,
-    alpha: int = 46,
+    spread: float = 18.0,
+    alpha: int = 30,
 ) -> None:
-    """用多层低透明度圆角矩形模拟柔和投影（窗口本身支持逐像素透明）。"""
+    """中性冷灰的多层柔和投影，比糖果风的投影更薄、更远。"""
     painter.save()
     painter.setPen(Qt.NoPen)
     layers = max(1, int(spread))
@@ -188,16 +229,16 @@ def paint_soft_shadow(
         layer_alpha = int(alpha * (1.0 - i / layers) ** 2 / layers * 3)
         if layer_alpha <= 0:
             continue
-        painter.setBrush(QColor(52, 27, 38, layer_alpha))
+        painter.setBrush(QColor(17, 21, 26, layer_alpha))
         painter.drawRoundedRect(
-            rect.adjusted(-grow, -grow * 0.55, grow, grow * 1.05),
-            radius + grow * 0.6,
-            radius + grow * 0.6,
+            rect.adjusted(-grow * 0.6, -grow * 0.2, grow * 0.6, grow * 1.0),
+            radius + grow * 0.5,
+            radius + grow * 0.5,
         )
     painter.restore()
 
 
-def paint_jelly(
+def paint_bubble(
     painter: QPainter,
     center: QPointF,
     radius: float,
@@ -205,116 +246,70 @@ def paint_jelly(
     text: str = "",
     hover: float = 0.0,
     press: float = 0.0,
-    glow: float = 1.0,
+    detail: float = 1.0,
     pad: float = BUBBLE_PAD,
     font_px: int = 0,
-    detail: float = 1.0,
 ) -> None:
-    """画一颗有体积感的果冻球；detail 控制光晕/光泽/文字的显现程度。"""
+    """画一枚哑光圆片；detail 控制文字与发丝线的显现程度。"""
     detail = max(0.0, min(1.0, detail))
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, True)
     cx, cy = center.x(), center.y()
 
-    # 1. 外圈彩色光晕（遮罩边界处自然衰减到 0）
-    glow_alpha = (44 + 30 * hover + 46 * press) * glow * detail
-    if glow_alpha > 0.5:
-        halo = QRadialGradient(QPointF(cx, cy), radius + pad)
-        halo.setColorAt(0.58, with_alpha(base, int(glow_alpha)))
-        halo.setColorAt(1.0, with_alpha(base, 0))
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(halo)
-        painter.drawEllipse(QPointF(cx, cy), radius + pad, radius + pad)
-
-    # 2. 底部软阴影
-    if detail > 0.01:
-        painter.save()
-        painter.setOpacity(detail)
-        shadow = QRadialGradient(QPointF(cx, cy + radius * 0.2), (radius + pad) * 0.94)
-        shadow.setColorAt(0.5, QColor(45, 20, 31, 58))
-        shadow.setColorAt(1.0, QColor(45, 20, 31, 0))
+    # 1. 贴桌面的淡影
+    if radius >= 12:
+        shadow_radius = radius + min(pad, 6.0) * 0.6
+        shadow = QRadialGradient(QPointF(cx, cy + radius * 0.42), shadow_radius)
+        shadow.setColorAt(0.62, QColor(17, 21, 26, int(30 * detail)))
+        shadow.setColorAt(1.0, QColor(17, 21, 26, 0))
         painter.setPen(Qt.NoPen)
         painter.setBrush(shadow)
         painter.drawEllipse(
-            QPointF(cx, cy + radius * 0.2),
-            (radius + pad) * 0.94,
-            (radius + pad) * 0.94,
+            QPointF(cx, cy + radius * 0.42),
+            shadow_radius * 0.98,
+            shadow_radius * 0.9,
         )
-        painter.restore()
 
-    # 3. 球体本体：左上受光、右下加深
-    ball = QRadialGradient(QPointF(cx - radius * 0.34, cy - radius * 0.42), radius * 1.5)
-    ball.setColorAt(0.0, shade(base, 0.56))
-    ball.setColorAt(0.34, shade(base, 0.14))
-    ball.setColorAt(0.74, base)
-    ball.setColorAt(1.0, shade(base, -0.24))
-    painter.setBrush(ball)
+    # 2. 哑光圆片本体：纯色，按压时压暗
+    fill = shade(base, -0.09 * press + 0.05 * hover)
+    painter.setBrush(fill)
     painter.setPen(Qt.NoPen)
     painter.drawEllipse(QPointF(cx, cy), radius, radius)
 
-    # 4. 深色收边 + 顶部内高光弧
-    painter.setBrush(Qt.NoBrush)
-    painter.setPen(QPen(with_alpha(shade(base, -0.42), 110), max(1.0, radius * 0.025)))
-    painter.drawEllipse(QPointF(cx, cy), radius - 0.8, radius - 0.8)
-    if detail <= 0.01:
+    # 3. 内圈发丝线：小圆点阶段自动省略
+    if radius >= 11 and detail > 0.01:
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(255, 255, 255, int(42 * detail)), 1.0))
+        painter.drawEllipse(QPointF(cx, cy), radius - 1.6, radius - 1.6)
+
+    # 4. 悬停外环
+    if hover > 0.01 and detail > 0.01:
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(
+            QPen(with_alpha(shade(base, 0.42), int(190 * hover * detail)), 1.6)
+        )
+        painter.drawEllipse(QPointF(cx, cy), radius + 3.4, radius + 3.4)
+
+    if detail <= 0.01 or radius < 13:
         painter.restore()
         return
-    painter.setPen(QPen(QColor(255, 255, 255, int(120 * detail)), max(1.2, radius * 0.045)))
-    inset = radius * 0.085
-    painter.drawArc(
-        QRectF(cx - radius + inset, cy - radius + inset, (radius - inset) * 2, (radius - inset) * 2),
-        38 * 16,
-        108 * 16,
-    )
 
-    # 5. 倾斜的果冻高光
-    painter.save()
-    painter.setOpacity(detail)
-    painter.translate(cx - radius * 0.3, cy - radius * 0.44)
-    painter.rotate(-24)
-    gloss = QRadialGradient(QPointF(0, 0), radius * 0.52)
-    gloss.setColorAt(0.0, QColor(255, 255, 255, 222))
-    gloss.setColorAt(0.62, QColor(255, 255, 255, 88))
-    gloss.setColorAt(1.0, QColor(255, 255, 255, 0))
-    painter.setBrush(gloss)
-    painter.setPen(Qt.NoPen)
-    painter.drawEllipse(QPointF(0, 0), radius * 0.44, radius * 0.27)
-    painter.restore()
-
-    # 6. 小亮点
-    painter.setOpacity(detail)
-    painter.setBrush(QColor(255, 255, 255, 195))
-    painter.setPen(Qt.NoPen)
-    painter.drawEllipse(QPointF(cx - radius * 0.47, cy - radius * 0.38), radius * 0.07, radius * 0.07)
-
-    # 7. 球内文字
+    # 5. 白色细字
     if text:
-        font_size = font_px or max(9, int(radius * 0.31))
-        font = body_font(font_size, True)
-        lines = wrap_text(text, font, radius * 1.34, 3)
+        font_size = font_px or max(10, int(radius * 0.30))
+        font = _tuned(body_font(font_size, True), 0.3)
+        lines = wrap_text(text, font, radius * 1.42, 3)
         if lines:
             clip = QPainterPath()
-            clip.addEllipse(center, radius * 0.83, radius * 0.83)
+            clip.addEllipse(center, radius * 0.84, radius * 0.84)
             painter.setClipPath(clip)
             painter.setOpacity(detail)
             painter.setFont(font)
             metrics = QFontMetricsF(font)
-            line_height = metrics.height() * 0.99
+            line_height = metrics.height() * 1.02
             top = cy - line_height * len(lines) / 2 + metrics.ascent()
-            text_color = text_color_for(base)
+            painter.setPen(QColor(255, 255, 255, 226))
             for i, line in enumerate(lines):
                 width = metrics.horizontalAdvance(line)
-                x = cx - width / 2
-                y = top + i * line_height
-                painter.setPen(with_alpha(QColor(255, 252, 244), 105))
-                painter.drawText(QPointF(x, y + 1.0), line)
-                painter.setPen(text_color)
-                painter.drawText(QPointF(x, y), line)
-
-    # 8. 悬停时的白色呼吸环
-    if hover > 0.01:
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, int(150 * hover * detail)), 2.0))
-        painter.drawEllipse(QPointF(cx, cy), radius + 3.6, radius + 3.6)
-
+                painter.drawText(QPointF(cx - width / 2, top + i * line_height), line)
     painter.restore()

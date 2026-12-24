@@ -33,7 +33,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidg
 from . import theme
 from .models import Task, TaskStore
 from .physics import BUBBLE_PAD, BUBBLE_RADIUS, BubbleBody, pick_speed
-from .widgets import CandyButton, relative_time
+from .widgets import ActionButton, ColorDot, relative_time
 
 SQUARE_SIZE = 78.0
 SQUARE_MARGIN = 24.0
@@ -83,24 +83,6 @@ class Ring:
     width: float
 
 
-class JellyBadge(QWidget):
-    def __init__(self, color: QColor, size: int = 42, parent=None) -> None:
-        super().__init__(parent)
-        self._color = color
-        self.setFixedSize(size, size)
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        theme.paint_jelly(
-            painter,
-            QPointF(self.width() / 2, self.height() / 2),
-            self.width() * 0.35,
-            self._color,
-            pad=self.width() * 0.16,
-        )
-
-
 class CompletePopover(QWidget):
     """点击小球后弹出的完成卡片。"""
 
@@ -124,34 +106,37 @@ class CompletePopover(QWidget):
 
         color = QColor(task.color)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(38, 30, 38, 40)
-        layout.setSpacing(12)
+        layout.setContentsMargins(34, 26, 34, 32)
+        layout.setSpacing(14)
 
         header = QHBoxLayout()
-        header.setSpacing(12)
-        header.addWidget(JellyBadge(color, 46), 0, Qt.AlignTop)
+        header.setSpacing(10)
+        header.addWidget(ColorDot(color, 8), 0, Qt.AlignTop)
         texts = QVBoxLayout()
         texts.setSpacing(5)
         title = QLabel(task.text)
         title.setWordWrap(True)
-        title.setMaximumWidth(232)
-        title.setFont(theme.body_font(16, True))
+        title.setMaximumWidth(300)
+        title.setFont(theme.body_font(14, True))
         title.setStyleSheet(f"color: {theme.INK.name()}; background: transparent;")
-        meta = QLabel(f"放上桌面 · {relative_time(task.created_at)}")
-        meta.setFont(theme.body_font(11))
-        meta.setStyleSheet(f"color: {theme.INK_SOFT.name()}; background: transparent;")
+        meta = QLabel(f"在桌面上 · {relative_time(task.created_at)}")
+        meta.setFont(theme.mono_font(10))
+        meta.setStyleSheet(f"color: {theme.INK_FAINT.name()}; background: transparent;")
         texts.addWidget(title)
         texts.addWidget(meta)
         texts.addStretch(1)
         header.addLayout(texts, 1)
+        header.setContentsMargins(0, 4, 0, 0)
         layout.addLayout(header)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        done = CandyButton("完成", "sticker", height=44, radius=14, font_px=12, tone=theme.MINT)
-        edit = CandyButton("编辑", "sticker", height=44, radius=14, font_px=12, tone=theme.BLUEBERRY)
-        cancel = CandyButton("取消", "sticker", height=44, radius=14, font_px=12, tone=theme.PINK)
-        later = CandyButton("无操作", "sticker", height=44, radius=14, font_px=12, tone=theme.INK_SOFT)
+        done = ActionButton("完成", "sticker", height=40, radius=6, font_px=12)
+        edit = ActionButton("编辑", "sticker", height=40, radius=6, font_px=12)
+        cancel = ActionButton(
+            "取消", "sticker", height=40, radius=6, font_px=12, tone=theme.DANGER
+        )
+        later = ActionButton("无操作", "sticker", height=40, radius=6, font_px=12)
         for button in (done, edit, cancel, later):
             actions.addWidget(button, 1)
         layout.addLayout(actions)
@@ -195,23 +180,14 @@ class CompletePopover(QWidget):
 
 
 def _paint_popover_card(widget: QWidget) -> None:
-    """浮层卡片统一的底：柔和投影 + 奶油卡面 + 右上三颗糖果点。"""
+    """浮层卡片统一的底：中性投影 + 纸白卡面 + 1px 发丝线。"""
     painter = QPainter(widget)
     painter.setRenderHint(QPainter.Antialiasing, True)
-    card = QRectF(16, 12, widget.width() - 32, widget.height() - 30)
-    theme.paint_soft_shadow(painter, card, 22, spread=14, alpha=85)
-    painter.setBrush(theme.CARD)
-    painter.setPen(QPen(theme.INK, 2))
-    painter.drawRoundedRect(card, 22, 22)
-
-    painter.setPen(Qt.NoPen)
-    for index, color in enumerate((theme.PINK, theme.TANGERINE, theme.MINT)):
-        painter.setBrush(theme.with_alpha(color, 190))
-        painter.drawEllipse(
-            QPointF(card.right() - 20 - index * 12, card.top() + 16),
-            3.2,
-            3.2,
-        )
+    card = QRectF(10, 8, widget.width() - 20, widget.height() - 18)
+    theme.paint_shadow(painter, card, 12, spread=16, alpha=34)
+    painter.setBrush(theme.PAPER)
+    painter.setPen(QPen(theme.LINE, 1.0))
+    painter.drawRoundedRect(card, 12, 12)
 
 
 class EditPopover(QWidget):
@@ -234,48 +210,48 @@ class EditPopover(QWidget):
         self.setWindowOpacity(0.0)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 26, 32, 34)
+        layout.setContentsMargins(34, 26, 34, 30)
         layout.setSpacing(10)
 
         header = QHBoxLayout()
         header.setSpacing(10)
-        header.addWidget(JellyBadge(QColor(task.color), 34))
+        header.addWidget(ColorDot(QColor(task.color), 8))
         title = QLabel("编辑任务")
-        title.setFont(theme.body_font(15, True))
+        title.setFont(theme.body_font(13, True))
         title.setStyleSheet(f"color: {theme.INK.name()}; background: transparent;")
         header.addWidget(title)
         header.addStretch(1)
         layout.addLayout(header)
 
         self.edit = QLineEdit(task.text)
-        self.edit.setFixedHeight(40)
+        self.edit.setFixedHeight(38)
         self.edit.setFont(theme.body_font(13))
         self.edit.setMaxLength(60)
         self.edit.setStyleSheet(
             f"""
             QLineEdit {{
-                background: {theme.CARD_INNER.name()};
-                border: 1.6px solid {theme.CARD_EDGE.name()};
-                border-radius: 11px;
+                background: {theme.PAPER.name()};
+                border: 1px solid {theme.LINE.name()};
+                border-radius: 6px;
                 padding: 0 10px;
                 color: {theme.INK.name()};
-                selection-background-color: {theme.PINK_SOFT.name()};
-                selection-color: {theme.INK.name()};
+                selection-background-color: {theme.INK.name()};
+                selection-color: {theme.PAPER.name()};
             }}
-            QLineEdit:focus {{ border: 1.8px solid {theme.PINK.name()}; }}
+            QLineEdit:focus {{ border: 1.4px solid {theme.ACCENT.name()}; }}
             """
         )
         layout.addWidget(self.edit)
 
-        hint = QLabel("改个名字，回车保存；Esc 放弃")
-        hint.setFont(theme.body_font(10))
-        hint.setStyleSheet(f"color: {theme.INK_SOFT.name()}; background: transparent;")
+        hint = QLabel("回车保存 · Esc 放弃")
+        hint.setFont(theme.mono_font(10))
+        hint.setStyleSheet(f"color: {theme.INK_FAINT.name()}; background: transparent;")
         layout.addWidget(hint)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        save = CandyButton("保存", "sticker", height=40, radius=13, font_px=12, tone=theme.MINT)
-        cancel = CandyButton("取消", "sticker", height=40, radius=13, font_px=12, tone=theme.INK_SOFT)
+        save = ActionButton("保存", "primary", height=38, radius=6, font_px=12)
+        cancel = ActionButton("取消", "ghost", height=38, radius=6, font_px=12)
         actions.addWidget(save, 1)
         actions.addWidget(cancel, 1)
         layout.addLayout(actions)
@@ -511,7 +487,7 @@ class Overlay(QWidget):
     def _burst(self, body: BubbleBody) -> None:
         center = body.visual_center()
         base = QColor(body.task.color)
-        palette = [base, theme.shade(base, 0.36), QColor("#FFFFFF"), theme.LEMON]
+        palette = [base, theme.shade(base, 0.38), theme.INK_FAINT, theme.PAPER]
         for _ in range(28):
             angle = random.uniform(0.0, math.tau)
             speed = random.uniform(55.0, 235.0)
@@ -870,13 +846,10 @@ class Overlay(QWidget):
             SQUARE_SIZE,
             SQUARE_SIZE,
         )
-        theme.paint_soft_shadow(painter, rect, 18, spread=12, alpha=80)
-        painter.setBrush(QColor("#FFFDF9"))
-        painter.setPen(QPen(theme.CARD_EDGE, 1.5))
-        painter.drawRoundedRect(rect, 18, 18)
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0))
-        painter.drawRoundedRect(rect.adjusted(1.6, 1.6, -1.6, -1.6), 16, 16)
+        theme.paint_shadow(painter, rect, 10, spread=12, alpha=32)
+        painter.setBrush(theme.PAPER)
+        painter.setPen(QPen(theme.LINE, 1.0))
+        painter.drawRoundedRect(rect, 10, 10)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -895,7 +868,7 @@ class Overlay(QWidget):
             )
             hover = body.hover if self._state == self.STATE_VISIBLE else 0.0
             scale = 1.0 + 0.055 * hover - 0.05 * pressed
-            theme.paint_jelly(
+            theme.paint_bubble(
                 painter,
                 body.visual_center(),
                 body.draw_radius * scale,

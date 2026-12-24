@@ -137,7 +137,7 @@ class Task:
             return cls(
                 id=str(raw.get("id") or uuid.uuid4().hex),
                 text=text,
-                color=str(raw.get("color") or theme.CANDY_COLORS[0].name()),
+                color=str(raw.get("color") or theme.BUBBLE_COLORS[0].name()),
                 created_at=float(raw.get("created_at") or time.time()),
                 x=float(raw.get("x", -1.0)),
                 y=float(raw.get("y", -1.0)),
@@ -200,7 +200,7 @@ class Rule:
             return cls(
                 id=str(raw.get("id") or uuid.uuid4().hex),
                 text=text,
-                color=str(raw.get("color") or theme.CANDY_COLORS[0].name()),
+                color=str(raw.get("color") or theme.BUBBLE_COLORS[0].name()),
                 repeat=repeat,
                 hour=max(0, min(23, int(raw.get("hour", 9)))),
                 minute=max(0, min(59, int(raw.get("minute", 0)))),
@@ -598,7 +598,7 @@ class TaskStore(QObject):
 
     def _pick_color(self, used: set[str]) -> str:
         used = {value.lower() for value in used}
-        for color in theme.CANDY_COLORS:
+        for color in theme.BUBBLE_COLORS:
             name = color.name().lower()
             if name not in used:
                 return name
@@ -611,13 +611,20 @@ class TaskStore(QObject):
 
     def _normalize_colors(self) -> bool:
         """让每个任务和计划都拿到互不相同的颜色（正在进行的优先保留）。"""
-        used = {rule.color.lower() for rule in self._rules}
+        used: set[str] = set()
+        changed = False
+        for rule in self._rules:
+            key = rule.color.lower()
+            if key in used or not theme.is_cold(QColor(rule.color)):
+                rule.color = self._pick_color(used)
+                key = rule.color.lower()
+                changed = True
+            used.add(key)
         ordered = [task for task in self._tasks if task.completed_at <= 0]
         ordered += [task for task in self._tasks if task.completed_at > 0]
-        changed = False
         for task in ordered:
             key = task.color.lower()
-            if key in used:
+            if key in used or not theme.is_cold(QColor(task.color)):
                 task.color = self._pick_color(used)
                 key = task.color.lower()
                 changed = True

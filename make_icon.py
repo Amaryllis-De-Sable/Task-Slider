@@ -5,21 +5,19 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import QApplication
 
-from todo_bubbles import theme
+from todo_bubbles.icon import paint_mark
 
 app = QApplication([])
-theme.init_fonts()
 
 os.makedirs("icons", exist_ok=True)
 pixmap = QPixmap(256, 256)
 pixmap.fill(Qt.transparent)
 painter = QPainter(pixmap)
-painter.setRenderHint(QPainter.Antialiasing, True)
-theme.paint_jelly(painter, QPointF(128, 128), 92, theme.PINK, pad=30)
+paint_mark(painter, 256.0)
 painter.end()
 
 saved = pixmap.save("icons/app.ico", "ICO")

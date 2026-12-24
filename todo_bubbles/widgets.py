@@ -1,11 +1,11 @@
-"""可复用的糖果风控件与文案工具。"""
+"""可复用的冷峻风控件与文案工具。"""
 from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QEasingCurve, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from . import theme
 
@@ -21,17 +21,41 @@ def relative_time(timestamp: float) -> str:
     return f"{int(delta // 86400)} 天前"
 
 
-class CandyButton(QPushButton):
-    """贴纸感的果冻按钮：厚描边 + 硬阴影 + 悬停微抬。"""
+class ColorDot(QWidget):
+    """任务颜色的小圆点。"""
+
+    def __init__(self, color: QColor, size: int = 10, parent=None) -> None:
+        super().__init__(parent)
+        self._color = QColor(color)
+        self.setFixedSize(size, size)
+
+    def set_color(self, color: QColor) -> None:
+        self._color = QColor(color)
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(self._color)
+        painter.drawEllipse(
+            QPointF(self.width() / 2, self.height() / 2),
+            self.width() / 2 - 0.5,
+            self.height() / 2 - 0.5,
+        )
+
+
+class ActionButton(QPushButton):
+    """发丝线描边的扁平按钮；主按钮用石墨底白字。"""
 
     def __init__(
         self,
         text: str = "",
         kind: str = "primary",
         parent=None,
-        height: int = 42,
-        radius: int = 14,
-        font_px: int = 13,
+        height: int = 40,
+        radius: int = 6,
+        font_px: int = 12,
         tone: QColor | None = None,
     ) -> None:
         super().__init__(text, parent)
@@ -44,7 +68,7 @@ class CandyButton(QPushButton):
         self.setFocusPolicy(Qt.NoFocus)
         self.setFont(theme.body_font(font_px, True))
         self._anim = QVariantAnimation(self)
-        self._anim.setDuration(140)
+        self._anim.setDuration(120)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._on_anim)
 
@@ -78,112 +102,63 @@ class CandyButton(QPushButton):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        if not self.isEnabled():
-            base = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 5.0)
-            painter.setBrush(QColor("#E9E1D8"))
-            painter.setPen(QPen(QColor("#D8CDC2"), 1.6))
-            painter.drawRoundedRect(base, self.radius, self.radius)
-            painter.setFont(self.font())
-            painter.setPen(QColor("#AA9C90"))
-            painter.drawText(base, Qt.AlignCenter, self.text())
-            return
-        hover = self._hover
-        pressed = self.isDown()
-        radius = self.radius
+        hover = self._hover if self.isEnabled() else 0.0
+        pressed = self.isDown() and self.isEnabled()
 
-        if self.kind in ("primary", "mint"):
-            color = theme.PINK if self.kind == "primary" else theme.MINT
-            face_color = theme.lerp_color(color, theme.shade(color, 0.12), hover)
-            text_color = QColor("#FFF9F2") if self.kind == "primary" else QColor("#1C4B42")
-            base = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 5.0)
-            offset = -1.0 * hover + 3.0 * (1.0 if pressed else 0.0)
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(theme.INK)
-            painter.drawRoundedRect(base.translated(0, 4), radius, radius)
-            face = base.translated(0, offset)
-            gradient = QLinearGradient(face.topLeft(), face.bottomLeft())
-            gradient.setColorAt(0.0, theme.shade(face_color, 0.16))
-            gradient.setColorAt(0.6, face_color)
-            gradient.setColorAt(1.0, theme.shade(face_color, -0.06))
-            painter.setBrush(gradient)
-            painter.setPen(QPen(theme.INK, 2))
-            painter.drawRoundedRect(face, radius, radius)
-            painter.setPen(QPen(QColor(255, 255, 255, 90), 1.4))
-            painter.drawArc(
-                face.adjusted(3, 3, -3, -3),
-                30 * 16,
-                120 * 16,
-            )
+        if not self.isEnabled():
+            face = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
+            painter.setBrush(theme.SUNKEN)
+            painter.setPen(QPen(theme.LINE, 1.0))
+            painter.drawRoundedRect(face, self.radius, self.radius)
             painter.setFont(self.font())
-            painter.setPen(text_color)
+            painter.setPen(theme.INK_FAINT)
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
-        if self.kind == "sticker":
-            accent = self.tone if self.tone is not None else theme.INK_SOFT
-            base = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 5.0)
-            offset = -1.0 * hover + 3.0 * (1.0 if pressed else 0.0)
+        if self.kind == "primary":
+            fill = theme.lerp_color(theme.INK, QColor("#2C3440"), hover)
+            fill = theme.shade(fill, -0.10 * (1.0 if pressed else 0.0))
+            face = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
+            painter.setBrush(fill)
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(59, 34, 48, 30))
-            painter.drawRoundedRect(base.translated(0, 3), radius, radius)
-            face = base.translated(0, offset)
-            painter.setBrush(
-                theme.lerp_color(theme.CARD, accent, 0.14 + 0.10 * hover)
-            )
-            painter.setPen(QPen(theme.lerp_color(accent, theme.INK, 0.34), 2.0))
-            painter.drawRoundedRect(face, radius, radius)
+            painter.drawRoundedRect(face, self.radius, self.radius)
             painter.setFont(self.font())
-            painter.setPen(theme.lerp_color(accent, theme.INK, 0.55))
+            painter.setPen(QColor("#F7F8FA"))
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
         if self.kind in ("round", "round-ok", "danger"):
             side = min(self.width(), self.height())
-            face = QRectF(1.0, 1.0, side - 2.0, side - 3.0).translated(
+            face = QRectF(1.0, 1.0, side - 2.0, side - 2.0).translated(
                 (self.width() - side) / 2, 0
             )
-            face = face.translated(0, -1.0 * hover)
-            if self.kind == "round-ok":
-                face_color = theme.lerp_color(theme.CARD, QColor("#DDF8F0"), hover)
-                edge = theme.lerp_color(theme.CARD_EDGE, theme.MINT, hover)
-                text_color = theme.lerp_color(theme.INK_SOFT, theme.MINT_DEEP, hover)
-            elif self.kind == "danger":
-                face_color = QColor("#FFE6EB")
-                edge = theme.PINK
-                text_color = theme.PINK_DEEP
+            if self.kind == "danger":
+                painter.setBrush(theme.DANGER_SOFT)
+                painter.setPen(QPen(theme.DANGER, 1.0))
+                text_color = theme.DANGER
+            elif self.kind == "round-ok":
+                painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+                painter.setPen(QPen(theme.lerp_color(theme.LINE, theme.OK, hover), 1.0))
+                text_color = theme.lerp_color(theme.INK_SOFT, theme.OK, hover)
             else:
-                face_color = theme.lerp_color(theme.CARD, QColor("#FFEFDA"), hover)
-                edge = theme.lerp_color(theme.CARD_EDGE, theme.INK_SOFT, hover * 0.7)
+                painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+                painter.setPen(
+                    QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0)
+                )
                 text_color = theme.lerp_color(theme.INK_SOFT, theme.INK, hover)
-            painter.setBrush(face_color)
-            painter.setPen(QPen(edge, 1.6))
             painter.drawEllipse(face)
             painter.setFont(self.font())
             painter.setPen(text_color)
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
-        if self.kind == "ghost-danger":
-            base = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 4.0)
-            face = base.translated(0, -1.0 * hover)
-            face_color = theme.lerp_color(QColor("#FFF1F4"), QColor("#FFE1E9"), hover)
-            edge = theme.lerp_color(QColor("#F0C6D1"), theme.PINK, 0.3 + 0.7 * hover)
-            painter.setBrush(face_color)
-            painter.setPen(QPen(edge, 1.6))
-            painter.drawRoundedRect(face, radius, radius)
-            painter.setFont(self.font())
-            painter.setPen(theme.PINK_DEEP)
-            painter.drawText(face, Qt.AlignCenter, self.text())
-            return
-
-        # ghost
-        base = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 4.0)
-        face = base.translated(0, -1.0 * hover)
-        face_color = theme.lerp_color(theme.CARD, QColor("#FFEEDA"), hover)
-        edge = theme.lerp_color(theme.CARD_EDGE, theme.INK_SOFT, hover * 0.65)
-        painter.setBrush(face_color)
-        painter.setPen(QPen(edge, 1.6))
-        painter.drawRoundedRect(face, radius, radius)
+        # ghost / sticker：统一的白底发丝线
+        face = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
+        painter.setBrush(theme.lerp_color(theme.PAPER, theme.SUNKEN, hover))
+        painter.setPen(
+            QPen(theme.lerp_color(theme.LINE, theme.LINE_STRONG, hover), 1.0)
+        )
+        painter.drawRoundedRect(face, self.radius, self.radius)
         painter.setFont(self.font())
-        painter.setPen(theme.INK)
+        painter.setPen(self.tone if self.tone is not None else theme.INK)
         painter.drawText(face, Qt.AlignCenter, self.text())
