@@ -4,10 +4,37 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QFontMetrics,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from . import theme
+
+
+_PENCIL_FAMILY: str | None = None
+
+
+def pencil_family() -> str:
+    """系统图标字体（Windows 自带的编辑铅笔字形），只查一次。"""
+    global _PENCIL_FAMILY
+    if _PENCIL_FAMILY is None:
+        families = set(QFontDatabase.families())
+        _PENCIL_FAMILY = next(
+            (
+                name
+                for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+                if name in families
+            ),
+            "",
+        )
+    return _PENCIL_FAMILY
 
 
 def relative_time(timestamp: float) -> str:
@@ -94,6 +121,35 @@ class ActionButton(QPushButton):
         super().mouseReleaseEvent(event)
         self.update()
 
+    def _paint_pencil(self, painter: QPainter, color: QColor) -> None:
+        """优先用系统图标字体里的铅笔，缺失时退回手绘。"""
+        family = pencil_family()
+        if family:
+            font = QFont(family)
+            font.setPixelSize(max(12, int(self.height() * 0.60)))
+            painter.save()
+            painter.setFont(font)
+            painter.setPen(color)
+            painter.drawText(self.rect(), Qt.AlignCenter, "")
+            painter.restore()
+            return
+
+        painter.save()
+        painter.translate(self.width() / 2, self.height() / 2 - 0.5)
+        painter.rotate(45)
+        body = QPainterPath()
+        body.moveTo(-2.4, -7.9)
+        body.lineTo(2.4, -7.9)
+        body.lineTo(2.4, 1.5)
+        body.lineTo(0.0, 5.4)
+        body.lineTo(-2.4, 1.5)
+        body.closeSubpath()
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(color)
+        painter.drawPath(body)
+
+        painter.restore()
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         hover = self._hover if self.isEnabled() else 0.0
@@ -119,7 +175,7 @@ class ActionButton(QPushButton):
             painter.drawText(face, Qt.AlignCenter, self.text())
             return
 
-        if self.kind in ("round", "round-ok", "danger"):
+        if self.kind in ("round", "round-ok", "danger", "pencil"):
             face = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
             if self.kind == "danger":
                 painter.fillRect(face, theme.DANGER_SOFT)
@@ -136,6 +192,9 @@ class ActionButton(QPushButton):
                 )
                 text_color = theme.lerp_color(theme.INK_SOFT, theme.INK, hover)
             painter.drawRect(face)
+            if self.kind == "pencil":
+                self._paint_pencil(painter, text_color)
+                return
             painter.setFont(self.font())
             painter.setPen(text_color)
             painter.drawText(face, Qt.AlignCenter, self.text())
