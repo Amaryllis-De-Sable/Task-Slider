@@ -71,8 +71,8 @@ class MarkLogo(QWidget):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, False)
-        cell = 5.6
-        paint_t(painter, 13.0 - cell * 1.5, 13.0 - cell * 1.5, cell, theme.INK)
+        step = 6.6
+        paint_t(painter, 13.0 - step * 1.5, 13.0 - step * 1.5, step, theme.INK)
 
 
 class InputBar(QWidget):

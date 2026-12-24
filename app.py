@@ -18,6 +18,7 @@ from todo_bubbles.models import TaskStore
 from todo_bubbles.overlay import Overlay
 from todo_bubbles.panel import MainPanel
 from todo_bubbles.scheduler import Scheduler
+from todo_bubbles.winutil import square_corners
 
 SERVER_NAME = "TodoBubbles.SingleInstance.v1"
 
@@ -116,13 +117,18 @@ class AppController:
         self._menu.addSeparator()
         self._quit_action = self._menu.addAction("退出 Task Slider")
         self._quit_action.triggered.connect(self.quit)
-        self._menu.aboutToShow.connect(self._refresh_tray)
+        self._menu.aboutToShow.connect(self._on_menu_about_to_show)
         self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(self._on_tray_activated)
         self._tray.show()
 
         self.store.changed.connect(self._refresh_tray)
         self.overlay.stateChanged.connect(self._refresh_tray)
+        self._refresh_tray()
+
+    def _on_menu_about_to_show(self) -> None:
+        # 菜单弹出前先把它自己的系统圆角关掉，样式表管不到这一层
+        square_corners(self._menu)
         self._refresh_tray()
 
     @staticmethod
